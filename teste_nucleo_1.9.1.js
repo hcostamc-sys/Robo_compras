@@ -1,0 +1,501 @@
+const R = require(process.argv[2]);
+let falhas = 0;
+const ok = (cond, msg) => { if (!cond) { falhas++; console.log('FALHOU:', msg); } else console.log('ok  ', msg); };
+// 1.9.0: leitor de CSV de verdade (a fórmula do link tem ";" dentro das aspas)
+function lerCSV(t) { const rows = []; let row = [], f = '', q = false; t = t.replace(/^\ufeff/, ''); for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; } else if (c === '"') q = true; else if (c === ';') { row.push(f); f = ''; } else if (c === '\n') { row.push(f.replace(/\r$/, '')); rows.push(row); row = []; f = ''; } else f += c; } if (f || row.length) { row.push(f); rows.push(row); } return rows; }
+// 1) medidas do handoff
+const esp = [
+  ['1 unidade', 'Silicone Lubrificante Em Spray 300ml Unipega Fechadura Dobradiça 1 ou 2 unidades', '300 ml'],
+  ['1', '1 e 2 Unidades de Silicone Spray Lubrificante Unipega 300ml - Para Esteira', '300 ml'],
+  ['', 'Silicone Lubrificante Em Spray 300ml Unipega Fechadura Dobradiça 1 ou 2 unidades', 'quantidade ambígua (o título oferece várias quantidades)'],
+  ['', 'Kit 06 Spray Silicone Protetivo Mundial Prime Mp10 300ml', '1800 ml (6 × 300)'],
+  ['LAVANDA', 'KIT COM 6 UNIDADES - Silicone Spray 300ml Mp10 Mundial Prime', '1800 ml (6 × 300)'],
+  ['', 'KIT COM 3 UNIDADES - SILICONE Spray 300ml Mp10', '900 ml (3 × 300)'],
+  ['', 'Fita LED 5m 12v 2835 kit 2 rolos', '10 m (2 × 5)'],
+  ['2 unidades', 'Silicone Lubrificante Em Spray 300ml Unipega Fechadura Dobradiça 1 ou 2 unidades', '600 ml (2 × 300)'],
+  // novos da 1.6.0
+  ['', 'Silicone Spray Wd40 Un 300ml', '300 ml'],
+  ['2 latas', 'Silicone Spray 300ml', '600 ml (2 × 300)'],
+  ['', 'Kit de 3 Silicone Spray 300ml', '900 ml (3 × 300)'],
+  ['', 'Kit 10 metros fita led', '10 m'],
+  ['', 'Galão 5.000 ml detergente', '5000 ml'],
+  ['2x', 'Silicone 300ml 1 ou 2 unidades', '600 ml (2 × 300)'],
+  ['', 'Luva 2 pares', '2 un'],
+  ['', 'Silicone 6x300ml', '1800 ml (6 × 300)'],
+  ['', 'Fita LED x5m', 'sem medida'],
+  ['', 'Silicone Spray 1.5L', '1500 ml'],
+  ['', 'Kit 3 Frascos Óleo 100ml', '300 ml (3 × 100)'],
+  ['', 'Óleo 100ml 1, 2 ou 3 frascos', 'quantidade ambígua (o título oferece várias quantidades)'],
+  ['', 'Silicone Spray 300ml 2 Unidades', '600 ml (2 × 300)'],
+  ['', 'Spray Aerosol 400ml 250g', '250 ml [pelo peso: o texto diz 400 ml e 250 g]']
+];
+for (const [v, t, e] of esp) { const m = R.medidaDaOferta(v, t); ok((m.texto || m.motivo) === e, `medida "${v}" | ${t} → ${m.texto || m.motivo}`); }
+
+// 2) escolha de quem abrir (handoff)
+const it = (nome, preco, nota, n, v, k) => ({ nome, preco, nota, n_aval: n, vendidos: v, chave: k });
+const l = [];
+for (let i = 0; i < 30; i++) l.push(it('Kit 6 Silicone Spray 300ml loja' + i, 60 + i, 4.5, 3, 5, 'k' + i));
+l.push(it('Silicone Em Spray Lubrificante Unipega 300ml', 18.99, 4.9, 516, 893, 'oficial'));
+ok(R.escolherParaAbrir(l, 10, [], 4.7, 'silicone spray').some((x) => x.chave === 'oficial'), 'escolherParaAbrir inclui o anúncio oficial');
+
+// 3) ranking com variações da Shopee + ML
+const an = [
+  { loja: 'Shopee', chave: 'S1.1', titulo: 'Silicone Spray Lubrificante 300ml 1 ou 2 unidades', link: 'https://s/1', nota: 4.9, n_aval: 516, vendidos: 893, frete: 0, descricao: 'lubrificante',
+    variacoes: [{ nome: '1 unidade', preco: 18.99, preco_antes: 23.99, estoque: 120, tem_estoque: true }, { nome: '2 unidades', preco: 34.9, preco_antes: null, estoque: 0, tem_estoque: false }, { nome: 'Lavanda', preco: 19.99, tem_estoque: true }, { nome: '3 unidades', preco: 49.9, estoque: 7, tem_estoque: true }] },
+  { loja: 'Mercado Livre', chave: 'MMLB1', titulo: 'Kit 6x Silicone Spray Lubrificante Mp10 300ml', link: 'https://m/1', nota: 4.8, n_aval: 180, vendidos: 1000, frete: 0, frete_info: '', descricao: '',
+    variacoes: [{ nome: '', preco: 68.0, preco_antes: 80, tem_estoque: true }] },
+  { loja: 'Mercado Livre', chave: 'MMLB2', titulo: 'Kit 12x Silicone Spray Mp10 300ml', link: 'https://m/2', nota: 4.9, n_aval: 494, vendidos: 5000, frete: 0, descricao: '',
+    variacoes: [{ nome: '', preco: 127.12, tem_estoque: true }] }
+];
+const cfg = { busca: 'silicone spray', obrig: ['lubrificante'], elim: [] };
+const res = R.calcularRanking(an, cfg, an);
+res.quase = R.quasePassaram(an, res, cfg, an); res.joias = []; res.obrig = cfg.obrig;
+const g = res.ordemGrupos[0];
+ok(g === 'volume', 'grupo principal é volume');
+// 1.7.0: o Kit 12x não tem "lubrificante", mas é o mesmo produto (Mp10, 300 ml) do Kit 6x que tem: volta marcado
+ok(res.ranking[g][0].chave === 'MMLB2' && /mesmo produto de: Kit 6x/.test(res.ranking[g][0].resgate), 'Kit 12x volta pelo mesmo produto e fica em 1º');
+ok(res.ranking[g][1].chave === 'MMLB1', 'nº 2 é o kit 6 do ML');
+const vv = R.variacoesDoAnuncio(res, 'S1.1');
+console.log(JSON.stringify(vv, null, 0));
+ok(vv.total === 4, 'Shopee: 4 variações listadas');
+ok(vv.lista[0].escolhida && vv.lista[0].nome === '3 unidades', 'a variação escolhida (mais barata por ml) vem primeiro');
+ok(vv.lista.some((v) => v.nome === '2 unidades' && v.situacao === 'sem estoque'), '2 unidades aparece como sem estoque');
+ok(vv.lista.some((v) => v.nome === 'Lavanda' && /fora: quantidade ambígua/.test(v.situacao)), 'Lavanda aparece fora por quantidade ambígua');
+ok(vv.com_estoque === 3, 'com estoque = 3');
+ok(R.descontoTxt(18.99, 23.99) === 'de R$ 23,99, −21%', 'desconto: ' + R.descontoTxt(18.99, 23.99));
+ok(res.quase.length === 0, 'Kit 12x não aparece mais em "eliminados só pelo termo obrigatório" (já está no ranking)');
+
+// 4) CSV e resumo
+const csv = R.gerarCSV(res);
+const linhas = csv.replace(/^﻿/, '').trim().split('\r\n');
+const tab = lerCSV(csv);
+const nCab = tab[0].length;
+ok(nCab === 23 && tab.every((x) => x.length === nCab), `CSV: todas as linhas com ${nCab} colunas (23 na 1.9.0)`);
+ok(/Preço antes do desconto \(R\$\);Estoque;Fator de confiança;Alertas;Endereço do anúncio$/.test(linhas[0]), 'CSV: colunas novas no fim (1.9.0: endereço do anúncio)');
+ok(tab.some((x) => x[4] === '1 unidade' && x[5] === '18,99' && x[18] === '23,99' && x[19] === '120' && x[20] === '1,00' && x[21] === ''), 'CSV: preço antes, estoque e confiança da variação');
+ok(linhas.some((x) => /Kit 12x.*;no ranking \(termo obrigatório pelo mesmo produto\);.*;1,00;"termo obrigatório aceito pelo produto: sem ""lubrificante"", mas é o mesmo produto de: Kit 6x/.test(x)), 'CSV: alerta do termo aceito pelo mesmo produto');
+ok(/Posição|Situação|Anúncio|Variação/.test(linhas[0]), 'CSV com acentos');
+const resumo = R.gerarResumo(res, cfg, { data: 'x', nBuscaShopee: 1, nBuscaML: 2, nVisitados: 3, avisos: [], falhas: [] });
+ok(/Variações lidas \(4, 3 com estoque\)/.test(resumo), 'resumo traz as variações');
+ok(/de R\$ 80,00, −15%/.test(resumo), 'resumo traz o desconto do ML');
+ok(/60% preço por unidade .* 30% nota ajustada .* 10% vendidos/.test(resumo), 'resumo: pesos sem casas decimais estranhas');
+console.log(resumo.split('\n').slice(0, 25).join('\n'));
+
+// 5) ordem: ML sempre antes da Shopee
+const e1 = { i: -1, tarefas: [{ t: 'shopee_busca', p: 0 }, { t: 'shopee_busca', p: 1 }, { t: 'selecionar' }, { t: 'fim' }] };
+ok(R.posicaoAntesDaShopee(e1) === 0, 'ML entra antes da 1ª busca da Shopee');
+const e2 = { i: 1, tarefas: [{ t: 'ml_busca', p: 1 }, { t: 'ml_busca', p: 2 }, { t: 'shopee_busca', p: 0 }, { t: 'selecionar' }, { t: 'fim' }] };
+ok(R.posicaoAntesDaShopee(e2) === 2, 'plano B do ML entra depois da busca do ML e antes da Shopee');
+const e3 = { i: -1, tarefas: [{ t: 'selecionar' }, { t: 'fim' }] };
+ok(R.posicaoAntesDaShopee(e3) === 0, 'sem Shopee: ML entra antes da seleção e do fim');
+
+// 6) lerProdutoShopee com estoque e preço antes
+const pdp = JSON.stringify({ data: { item: { item_id: 9, shop_id: 8, title: 'X', models: [{ name: 'A', price: 1899000, price_before_discount: 2399000, stock: 120, has_stock: true }, { name: 'B', price: 2000000, stock: 0, normal_stock: 0 }] }, product_review: { rating_star: 4.9, total_rating_count: 516, historical_sold: 893 } } });
+const pp = R.lerProdutoShopee(pdp);
+ok(pp.variacoes[0].estoque === 120 && pp.variacoes[0].preco_antes === 23.99 && pp.variacoes[1].tem_estoque === false, 'lerProdutoShopee: estoque, preço antes e sem estoque');
+// 7) lerEstadoML com preço antes
+const st = R.lerEstadoML('{"price":68,"original_price":80,"x":1} "reviews":{"rating":4.8,"amount":180}');
+ok(st.preco === 68 && st.preco_antes === 80, 'lerEstadoML: preço antes do desconto');
+const st2 = R.lerEstadoML('{"price":68,"original_price":null}');
+ok(st2.preco === 68 && st2.preco_antes == null, 'lerEstadoML: sem desconto');
+// 8) anúncio gêmeo não volta com variação pior
+const mk = (k) => ({ loja: 'Shopee', chave: k, titulo: 'Silicone Spray Kit 300ml', link: 'x', nota: 4.9, n_aval: 516, vendidos: 893, descricao: '', variacoes: [{ nome: '3 latas', preco: 42, tem_estoque: true }, { nome: '2 latas', preco: 30, tem_estoque: true }] });
+const rg = R.calcularRanking([mk('a'), mk('b')], { obrig: [], elim: [] }, []);
+ok(rg.ranking.volume.length === 1, 'gêmeo pulado não volta com a variação pior');
+// ===================== 1.7.0 — escolha dos vencedores =====================
+// 9) fator de confiança: sobe rápido e satura
+const fc = R.fatorConfianca;
+ok(fc(0, 0) === 0.85 && fc(10, 0) === 0.925 && fc(null, 100) === 0.925 && fc(200, 0) > 0.99 && fc(2000, 0) - fc(200, 0) < 0.01, `confiança: 0→${fc(0, 0)}, 10→${fc(10, 0)}, 100 vendidos→${fc(null, 100)}, 200→${fc(200, 0)}, 2000→${fc(2000, 0)}`);
+ok(R.percentil([1, 2, 3, 4, 5], 0.5) === 3 && Math.abs(R.percentil([10, 20], 0.1) - 11) < 1e-9, 'percentil com interpolação');
+
+// 10) dados de 28/11 (tabela do handoff 1.5.1): poucos avaliados não ganham por 7% de diferença
+const h = (k, loja, titulo, preco, nota, n, v) => ({ loja, chave: k, titulo, link: 'https://x/' + k, nota, n_aval: n, vendidos: v, frete: 0, descricao: 'lubrificante', variacoes: [{ nome: '', preco, tem_estoque: true }] });
+const dados = [
+  h('a', 'Mercado Livre', 'Kit 06 Spray Silicone Protetivo Mundial Prime Mp10 300ml', 63.0, 4.8, 5, 25),
+  h('b', 'Mercado Livre', 'Kit 6x Silicone Spray Mp10 300ml Mundial Prime', 68.04, 4.8, 180, 1000),
+  h('c', 'Mercado Livre', 'Kit 03 Spray Silicone Protetivo Mundial Prime Mp10 300ml', 34.74, 4.9, 39, 100),
+  h('d', 'Mercado Livre', 'Kit 3 Silicone Spray Top Power Clean 450ml Solufix', 52.11, null, null, 3),
+  h('e', 'Shopee', 'Kit 4 Spray Silicone Desmoldante Resina Epóxi 400ml', 76.0, 5, 32, 59),
+  h('f', 'Mercado Livre', 'Kit 3 Silicone Spray Lubrificante 300ml Brilho Couro Esteira', 45.45, 4.9, 194, 1000),
+  h('g', 'Mercado Livre', 'Kit 3 Silicone Spray Lubrificante 300ml Brilho Couro Protege', 45.0, 4.9, 58, 100),
+  h('i', 'Mercado Livre', 'Silicone Spray Mp10 300ml Mundial Prime', 15.3, 5, 5, 50),
+  h('j', 'Mercado Livre', 'Silicone Spray Mp10 300ml Mundial Prime (catálogo)', 18.99, 4.8, 2159, 10000),
+  h('k', 'Mercado Livre', 'Silicone Spray Top Power Clean 450ml Solufix', 24.03, 5, 1, 4),
+  h('l', 'Shopee', 'Silicone Em Spray Lubrificante Multiuso Unipega De 300ml', 18.99, 4.9, 516, 893)
+];
+const r10 = R.calcularRanking(dados, { busca: 'silicone spray', obrig: ['lubrificante'], elim: [] }, dados);
+const top = r10.ranking.volume;
+console.log('   Ranking 1.7.0 com os dados de 28/11:\n' + top.map((o) => `   #${o.posicao} ${o.titulo.slice(0, 55).padEnd(55)} ${o.preco_unidade.toFixed(2)} conf ${o.confianca} → ${o.pontos}`).join('\n'));
+const pos = (k) => top.find((o) => o.chave === k).posicao;
+ok(pos('b') < pos('a'), 'Kit 6x com 180 avaliações passa à frente do Kit 06 com 5 avaliações (7% mais barato)');
+ok(pos('d') > pos('c') && pos('d') > 3, 'Solufix sem avaliações sai do top 3');
+ok(pos('l') < 11, 'Unipega oficial (516 avaliações) sobe');
+
+// 11) preço fora da curva não achata a nota de preço de todos e fica marcado
+const fora = [];
+for (let i = 0; i < 9; i++) fora.push(h('n' + i, 'Shopee', `Silicone Spray Lubrificante Marca${i} 300ml`, 18 + i, 4.8, 100, 300));
+fora.push(h('isca', 'Shopee', 'Silicone Spray Lubrificante Isca 300ml', 3, 4.8, 100, 300));
+const r11 = R.calcularRanking(fora, { obrig: [], elim: [] }, fora);
+const isca = r11.todas.find((o) => o.chave === 'isca'), n0 = r11.todas.find((o) => o.chave === 'n0');
+ok(isca.preco_suspeito && !n0.preco_suspeito, 'preço 6× mais barato que o grupo fica marcado como suspeito');
+ok(n0.pontos > 85, `o 2º mais barato não é achatado pelo preço-isca (${n0.pontos} pontos; na 1.6.0 o preço-isca virava a referência e ele ficava com uns 49)`);
+ok(/muito abaixo dos outros/.test(R.alertasDaOferta(isca, r11).join()), 'alerta do preço suspeito');
+
+// 12) termo: começa no início da palavra
+ok(R.contemTermo('silicone lubrificantes', 'lubrificante'), 'termo: plural acha');
+ok(!R.contemTermo('silicone produto bom', 'pro', true) && R.contemTermo('silicone produto bom', 'pro*', true), 'termo que elimina: "pro" não acha "produto"; "pro*" acha');
+ok(R.contemTermo('fita rgbw 5m', 'rgb') && !R.contemTermo('fita rgbw 5m', 'rgb', true) && R.contemTermo('fita rgbw 5m', 'rgb*', true) && R.contemTermo('luvas usadas e usados', 'usado', true), 'termo que elimina: "rgb" não acha "rgbw", "rgb*" acha; "usado" acha "usados"');
+ok(R.contemTermo('fonte 12 v bivolt', '12v') && !R.contemTermo('motor 124v', '24v'), 'termo: "12 v" = "12v"; "24v" não acha "124v"');
+const re12 = R.calcularRanking([h('p', 'Shopee', 'Silicone Spray Produto Automotivo 300ml', 20, 4.8, 50, 100)], { obrig: [], elim: ['pro'] }, []);
+ok(re12.todas.length === 1, 'termo que elimina "pro" não derruba "Produto"');
+
+// 13) mesmo produto (resgate do termo obrigatório)
+const A = (t) => R.assinaturaProduto(t, 'silicone spray'), M = (t) => R.medidaDaOferta('', t);
+const mp = (t1, t2) => R.mesmoProduto(A(t1), M(t1), A(t2), M(t2));
+ok(mp('Kit 12x Silicone Spray Mp10 300ml', 'Kit 6x Silicone Spray Lubrificante Mp10 300ml Mundial Prime'), 'mesmo produto: Mp10 300 ml em kits diferentes');
+ok(!mp('Silicone Spray 300ml Marca Alfa', 'Silicone Spray Lubrificante 300ml Marca Beta'), 'outra marca não é o mesmo produto');
+ok(!mp('Silicone Spray Mp10 500ml', 'Silicone Spray Lubrificante Mp10 300ml'), 'mesmo modelo em outro tamanho não conta');
+ok(!mp('Silicone Spray 300ml', 'Silicone Spray Lubrificante 300ml'), 'título só com palavras da busca não conta');
+const rq = R.calcularRanking([h('ok1', 'Shopee', 'Silicone Spray Lubrificante Alfa 300ml', 20, 4.8, 50, 100), Object.assign(h('x1', 'Shopee', 'Silicone Spray Beta Cabelo 300ml', 5, 4.8, 50, 100), { descricao: '' })], { busca: 'silicone spray', obrig: ['lubrificante'], elim: [] }, []);
+rq.obrig = ['lubrificante'];
+const qq = R.quasePassaram([h('ok1', 'Shopee', 'Silicone Spray Lubrificante Alfa 300ml', 20, 4.8, 50, 100), Object.assign(h('x1', 'Shopee', 'Silicone Spray Beta Cabelo 300ml', 5, 4.8, 50, 100), { descricao: '' })], rq, { busca: 'silicone spray', obrig: ['lubrificante'], elim: [] }, []);
+ok(rq.todas.length === 1 && qq.length === 1 && qq[0].chave === 'x1', 'produto diferente sem o termo continua fora e aparece em "eliminados só pelo termo"');
+
+// 14) grupo principal pelo número de anúncios, não de variações
+const gk = { loja: 'Shopee', chave: 'kg', titulo: 'Graxa Pote', link: 'x', nota: 4.8, n_aval: 10, vendidos: 10, descricao: '', variacoes: ['1kg', '2kg', '3kg', '4kg', '5kg', '6kg'].map((n, i) => ({ nome: n, preco: 10 + i, tem_estoque: true })) };
+const gv = [1, 2, 3].map((i) => h('v' + i, 'Shopee', 'Óleo Fino ' + i + ' 100ml', 10 + i, 4.8, 10, 10));
+ok(R.calcularRanking([gk].concat(gv), { obrig: [], elim: [] }, []).ordemGrupos[0] === 'volume', 'grupo principal: 3 anúncios em ml vencem 1 anúncio com 6 variações em kg');
+
+// 15) escolher quem abrir: anúncio repetido (propaganda + normal) ocupa uma vaga só
+const lr = [];
+lr.push({ loja: 'Mercado Livre', nome: 'Kit 6 Silicone Spray Mp10 300ml', preco: 60, nota: 4.8, n_aval: 100, vendidos: null, chave: 'Mprop' });
+lr.push({ loja: 'Mercado Livre', nome: 'Kit 6  Silicone Spray Mp10 300ml', preco: 60, nota: 4.8, n_aval: 100, vendidos: null, chave: 'Morg' });
+for (let i = 0; i < 6; i++) lr.push({ loja: 'Mercado Livre', nome: 'Silicone Spray Marca' + i + ' 300ml', preco: 20 + i, nota: 4.7, n_aval: 20, vendidos: null, chave: 'Mo' + i });
+const esc15 = R.escolherParaAbrir(lr, 5, [], 4.7, 'silicone spray');
+ok(esc15.filter((x) => /^Kit 6/.test(x.nome)).length === 1 && esc15.length === 5, 'repetido ocupa uma vaga só');
+lr[1].n_aval = 7; // outro vendedor com o mesmo título e preço, mas outras avaliações: não é repetido
+ok(R.escolherParaAbrir(lr, 8, [], 4.7, 'silicone spray').filter((x) => /^Kit 6/.test(x.nome)).length === 2, 'mesmo título e preço com avaliações diferentes não é repetido');
+
+// 16) frete do ML de 1ª compra: cenário com frete estimado
+const fm = [
+  Object.assign(h('m1', 'Mercado Livre', 'Kit 6 Silicone Spray Lubrificante Alfa 300ml', 60, 4.8, 100, 500), { frete: 0, frete_info: 'pode ser frete grátis de 1ª compra' }),
+  Object.assign(h('m2', 'Mercado Livre', 'Kit 6 Silicone Spray Lubrificante Beta 300ml', 64, 4.8, 100, 500), { frete: 0, frete_info: '' }),
+  Object.assign(h('m3', 'Mercado Livre', 'Silicone Spray Lubrificante Gama 300ml', 15, 4.8, 100, 500), { frete: 15 }),
+  Object.assign(h('m4', 'Mercado Livre', 'Silicone Spray Lubrificante Delta 300ml', 16, 4.8, 100, 500), { frete: 20 })
+];
+const cf = { obrig: [], elim: [] };
+const rf = R.calcularRanking(fm, cf, fm);
+rf.freteML = R.cenarioFreteML(fm, rf, cf, fm);
+ok(rf.ranking.volume[0].chave === 'm1' && rf.freteML.frete === 17.5 && rf.freteML.primeiroMuda && rf.freteML.primeiro.chave === 'm2', `frete 1ª compra: estimado R$ ${rf.freteML.frete}, o nº 1 passaria a ser ${rf.freteML.primeiro && rf.freteML.primeiro.chave}`);
+ok(/cairia para ~#2/.test(R.alertasDaOferta(rf.ranking.volume[0], rf).join()), 'alerta do frete com a nova posição');
+const rs = R.gerarResumo(Object.assign(rf, { quase: [], joias: [] }), Object.assign({ busca: 'x' }, cf), { data: 'x', nBuscaShopee: 0, nBuscaML: 4, nVisitados: 4, avisos: [], falhas: [] });
+ok(/ATENÇÃO, frete do ML/.test(rs) && /⚠ frete grátis pode ser só de 1ª compra/.test(rs) && /fator de confiança/.test(rs), 'resumo traz o cenário do frete e o fator de confiança');
+const fm2 = fm.slice(0, 2);
+ok(R.cenarioFreteML(fm2, R.calcularRanking(fm2, cf, fm2), cf, fm2).frete === null, 'sem 2 fretes cobrados no ML, não inventa estimativa');
+
+// ===================== 1.8.0: Magazine Luiza, Amazon e Google Shopping =====================
+// Fixtures montadas no formato descrito por serviços de raspagem (ScrapeUnblocker, Apify) e pelo padrão schema.org.
+// NÃO são cópias de páginas reais: o formato real só se confirma rodando no celular.
+// 17) números e notas
+ok(R.precoBR('R$ 1.234,56') === 1234.56 && R.precoBR('R$ 8,61') === 8.61 && R.precoBR('29.90') === 29.9 && R.precoBR(19.9) === 19.9 && R.precoBR('R$ 1.234') === 1234, 'precoBR: R$ 1.234,56 / R$ 8,61 / "29.90" / 19.9 / R$ 1.234');
+ok(R.precoBR('Preço 8,61') === null && R.precoBR('') === null && R.precoBR('abc') === null, 'precoBR: texto sem R$ no começo não vira preço');
+ok(R.notaDeTexto('4,6 de 5 estrelas') === 4.6 && R.notaDeTexto('4.8') === 4.8 && R.notaDeTexto(5) === 5 && R.notaDeTexto('12') === null && R.notaDeTexto('4.5 out of 5 stars') === 4.5, 'notaDeTexto');
+ok(R.nAvalDeTexto('1.234 avaliações') === 1234 && R.nAvalDeTexto('(1,2 mil)') === 1200 && R.nAvalDeTexto('4,6 de 5 estrelas') === null, 'nº de avaliações: "1.234 avaliações", "(1,2 mil)"; a nota não vira contagem');
+ok(R.comprasNoMes('Mais de 1 mil compras no mês passado') === 1000 && R.comprasNoMes('50+ compras no mês passado') === 50 && R.comprasNoMes('nada') === null, 'Amazon: compras no mês passado');
+
+// 18) Magalu: busca pelo __NEXT_DATA__
+const nextBusca = { props: { pageProps: { data: { search: { products: [
+  { id: '240354400', title: 'Silicone Spray Lubrificante Mp10 300ml', url: '/silicone-spray-lubrificante-mp10-300ml/p/240354400/au/siau/', price: { price: '19.90', bestPrice: '17.91', fullPrice: '24.90' }, rating: { score: 4.8, count: 26 }, seller: { id: 'magazineluiza' }, badges: [{ text: 'Frete grátis' }] },
+  { id: 'eaab1hkdj6', title: 'Kit 6 Silicone Spray Lubrificante 300ml', url: 'https://www.magazineluiza.com.br/kit-6-silicone/p/eaab1hkdj6/au/siau/?seller_id=mbc-ferramentas&ads=patrocinado', price: { price: 89.9, bestPrice: 80.91 }, rating: { score: 4.5, count: 3 } },
+  { id: 'hgchc4he8b', title: 'Silicone Spray Automotivo 400ml', path: '/silicone-400/p/hgchc4he8b/au/siau/', price: { price: 25.5 }, rating: { score: 0, count: 0 }, available: false },
+  { id: 'x', title: 'Sem preço', url: '/x/p/xxxxxx/au/', price: {} }
+], filters: [{ name: 'Marca', price: null }] } } } } };
+const htmlBuscaZ = `<html><head></head><body><div>cartões</div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(nextBusca)}</script></body></html>`;
+const bz = R.lerBuscaMagalu(htmlBuscaZ);
+ok(bz.itens.length === 3 && bz.estrategia === '__NEXT_DATA__', `Magalu: 3 produtos lidos do __NEXT_DATA__ (${bz.itens.length}, ${bz.estrategia}); o sem preço fica fora`);
+const z1 = bz.itens[0];
+ok(z1.preco === 17.91 && z1.preco_cartao === 19.9 && z1.preco_antes === 24.9 && z1.nota === 4.8 && z1.n_aval === 26 && z1.frete_gratis_card, 'Magalu: Pix 17,91, cartão 19,90, de 24,90, nota 4,8 (26), frete grátis pelo selo');
+ok(z1.chave === 'Z240354400.magazineluiza' && z1.link === 'https://www.magazineluiza.com.br/silicone-spray-lubrificante-mp10-300ml/p/240354400/au/siau/', 'Magalu: chave com o vendedor e link absoluto');
+ok(bz.itens[1].chave === 'Zeaab1hkdj6.mbc-ferramentas' && bz.itens[1].anuncio_pago, 'Magalu: vendedor do link (seller_id) e anúncio patrocinado');
+ok(bz.itens[2].disponivel === false && bz.itens[2].nota === null, 'Magalu: indisponível e sem nota');
+// busca pelo JSON-LD (ItemList), quando não há __NEXT_DATA__
+const ldLista = { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: [1, 2, 3].map((i) => ({ '@type': 'ListItem', position: i, item: { '@type': 'Product', name: 'Silicone Spray Lubrificante Marca ' + i + ' 300ml', url: `https://www.magazineluiza.com.br/s${i}/p/abc12${i}/au/siau/`, offers: { '@type': 'Offer', price: String(15 + i), priceCurrency: 'BRL' }, aggregateRating: { ratingValue: '4.' + i, reviewCount: 10 * i } } })) };
+const bz2 = R.lerBuscaMagalu(`<script type="application/ld+json">${JSON.stringify(ldLista)}</script>`);
+ok(bz2.itens.length === 3 && bz2.estrategia === 'JSON-LD' && bz2.itens[2].preco === 18 && bz2.itens[2].n_aval === 30, 'Magalu: busca pelo JSON-LD ItemList');
+// cartão pelo texto (plano B)
+const cz = R.cartaoMagaluDeLinhas(['Patrocinado', 'Full', 'Silicone Spray Lubrificante Mp10 300ml Mundial Prime', '4.8', '(26)', 'R$', '14,90', '42% OFF', 'Preço', 'R$ 8,61', 'R$ 8,61 no Pix', 'Ou R$ 9,90 em 1x de R$ 9,90 sem juros', 'Cupom 5% OFF'], 'https://www.magazineluiza.com.br/silicone/p/eaab1hkdj6/au/siau/?seller_id=mbc');
+ok(cz && cz.preco === 8.61 && cz.preco_cartao === 9.9 && cz.preco_antes === 14.9 && cz.nome === 'Silicone Spray Lubrificante Mp10 300ml Mundial Prime' && cz.nota === 4.8 && cz.n_aval === 26 && cz.anuncio_pago, 'Magalu: cartão lido pelo texto (Pix 8,61; cartão 9,90; de 14,90; 4,8 (26))');
+// página do produto
+const ldProd = { '@context': 'https://schema.org', '@type': 'Product', name: 'Silicone Spray Lubrificante Mp10 300ml', description: '<p>Silicone <b>lubrificante</b> para esteira.</p>', aggregateRating: { '@type': 'AggregateRating', ratingValue: 4.7, reviewCount: '31' }, offers: { '@type': 'Offer', price: '19.90', availability: 'https://schema.org/InStock' } };
+const nextProd = { props: { pageProps: { data: { product: { id: '240354400', title: 'Silicone Spray Lubrificante Mp10 300ml', description: 'Silicone lubrificante para esteira, 300 ml, não mancha.', price: { price: 19.9, bestPrice: 17.91, fullPrice: 24.9 }, rating: { score: 4.8, count: 26 }, url: '/silicone/p/240354400/au/siau/' } } } } };
+const pz = R.lerProdutoMagalu(`<html><head><script type="application/ld+json">${JSON.stringify(ldProd)}</script></head><body><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(nextProd)}</script></body></html>`);
+ok(pz.preco === 17.91 && pz.preco_cartao === 19.9 && pz.nota === 4.8 && pz.n_aval === 26 && /não mancha/.test(pz.descricao) && pz.fonte === '__NEXT_DATA__ + JSON-LD', 'Magalu: produto pelo __NEXT_DATA__ (Pix, nota e descrição)');
+const pz2 = R.lerProdutoMagalu(`<script type="application/ld+json">${JSON.stringify(ldProd)}</script>`);
+ok(pz2.preco === 19.9 && pz2.nota === 4.7 && pz2.n_aval === 31 && pz2.descricao === 'Silicone lubrificante para esteira.' && pz2.disponivel === true, 'Magalu: produto só pelo JSON-LD (HTML da descrição limpo)');
+const tz = { chave: z1.chave, nome: z1.nome, u: z1.link, c: { preco: z1.preco, preco_cartao: z1.preco_cartao, preco_antes: z1.preco_antes, nota: 4.8, n_aval: 26, frete_gratis_card: false } };
+const vz = R.montarVisitaMagalu(tz, pz2).visita;
+ok(vz.loja === 'Magazine Luiza' && vz.variacoes[0].preco === 19.9 && vz.frete === 0 && /frete não lido/.test(vz.frete_info) && vz.nota === 4.7, 'Magalu: visita com o preço da página e frete não lido');
+const vz2 = R.montarVisitaMagalu(tz, pz).visita;
+ok(vz2.variacoes[0].preco === 17.91 && /preço no Pix \(no cartão R\$ 19,90\)/.test(vz2.obs), 'Magalu: obs do preço no Pix');
+ok(R.montarVisitaMagalu({ nome: 'x', c: {} }, { titulo: 'x' }).falha, 'Magalu: sem preço em lugar nenhum = falha');
+
+// 19) Amazon: frete e visita
+const fa = (a, t) => R.freteAmazon(a, t);
+ok(fa('GRÁTIS', '').frete === 0 && fa('R$ 9,90', '').frete === 9.9 && fa('', 'Entrega R$ 15,90 de frete: quinta-feira').frete === 15.9 && fa('', 'Frete GRÁTIS: sexta-feira, 5 de dezembro').frete === 0, 'Amazon: frete pelo atributo e pelo texto');
+const fcA = fa('GRÁTIS', 'Entrega GRÁTIS em pedidos acima de R$ 99,00 enviados pela Amazon');
+ok(fcA.frete === 0 && fcA.acima === 99, 'Amazon: frete grátis só acima de R$ 99');
+ok(/só para Prime/.test(fa('', 'Entrega GRÁTIS para membros Prime').info), 'Amazon: aviso de frete grátis só para Prime');
+ok(fa('', 'Entrega em 3 dias').frete === null, 'Amazon: sem frete no texto = não lido');
+const ta = { chave: 'AB0TESTE001', nome: 'Silicone Spray 300ml', u: 'https://www.amazon.com.br/dp/B0TESTE001', c: { preco: 20, vendidos: 1000, frete_gratis_card: false } };
+const va = R.montarVisitaAmazon(ta, { titulo: 'Silicone Spray Lubrificante 300ml', preco: 21.5, nota: 4.6, n_aval: 1234, vendidos: null, frete: fcA, cep: '01001000', variacao: '300 ml', n_variacoes: 3 }, '13053244');
+ok(va.visita.variacoes[0].preco === 21.5 && va.visita.frete === 0 && /frete não lido \(grátis só acima de R\$ 99,00\)/.test(va.visita.frete_info) && /CEP 01001000/.test(va.visita.frete_info), `Amazon: grátis só acima de R$ 99 com preço 21,50 = frete não lido; CEP diferente avisado (${va.visita.frete_info})`);
+ok(va.visita.vendidos === 1000 && /compras no mês passado/.test(va.visita.obs) && /3 variações/.test(va.visita.obs) && va.visita.variacoes[0].nome === '300 ml', 'Amazon: vendidos do mês e variação aberta');
+ok(R.montarVisitaAmazon(ta, { titulo: 'x', preco: null, frete: {} }, '13053244').falha, 'Amazon: sem preço na página = falha (não usa o preço da busca)');
+ok(R.ehCaptchaAmazon('<form action="/errors/validateCaptcha">') && !R.ehCaptchaAmazon('<div id="productTitle">'), 'Amazon: reconhece a página de captcha');
+
+// 20) Google Shopping: cartão pelo texto e deduplicação
+const cg = R.cartaoGoogleDeLinhas(['Silicone Spray Lubrificante Mp10 300ml Mundial Prime', 'R$', '15,90', 'R$ 19,90', 'Leroy Merlin e mais', '4,6', '(1,2 mil)', 'Frete grátis']);
+ok(cg && cg.preco === 15.9 && cg.preco_antes === 19.9 && cg.loja === 'Leroy Merlin' && cg.nota === 4.6 && cg.n_aval === 1200 && cg.frete === 0, `Google: cartão pelo texto (${JSON.stringify(cg)})`);
+const cg2 = R.cartaoGoogleDeLinhas(['Silicone Spray 300ml', 'R$ 22,00', 'Mercado Livre', '+R$ 12,90 de frete'], { titulo: 'Silicone Spray Lubrificante Wurth 300ml' });
+ok(cg2.titulo === 'Silicone Spray Lubrificante Wurth 300ml' && cg2.loja === 'Mercado Livre' && cg2.frete === 12.9, 'Google: título do atributo e frete cobrado');
+ok(R.cartaoGoogleDeLinhas(['Silicone Spray Lubrificante 300ml', 'Leroy']) === null, 'Google: sem preço não vira oferta');
+const gItens = [
+  Object.assign(cg, { chave: 'G1', link: 'g1' }), Object.assign(cg2, { chave: 'G2', link: 'g2' }),
+  { titulo: 'Silicone Spray Lubrificante Mp10 300ml', preco: 18.99, loja: 'Casas Bahia', chave: 'G3', link: 'g3' },
+  { titulo: 'Kit 6 Silicone Spray Lubrificante Mp10 300ml', preco: 68, loja: 'Ferramentas Kennedy', chave: 'G4', link: 'g4' },
+  { titulo: 'Óleo Desengripante 300ml', preco: 10, loja: 'Loja X', chave: 'G5', link: 'g5' },
+  { titulo: 'Silicone Spray Lubrificante Mp10 300ml Mundial Prime', preco: 15.9, loja: 'Leroy Merlin', chave: 'G1', link: 'g1' }
+];
+const ogG = R.ofertasGoogle(gItens, ['Mercado Livre', 'Shopee'], [{ nome: 'Kit 6 Silicone Spray Lubrificante Mp10 300ml', preco: 68 }], 'silicone spray', []);
+ok(ogG.ofertas.map((o) => o.chave).join() === 'G1,G3' && ogG.descartes.loja_varrida === 1 && ogG.descartes.repetido === 2 && ogG.descartes.filtro === 1, `Google: tira loja já varrida (ML), repetidas e fora da busca (${JSON.stringify(ogG.descartes)})`);
+ok(ogG.ofertas[0].loja === "Google Shopping · Leroy Merlin" && ogG.ofertas[0].nota === null && /somando várias lojas/.test(ogG.ofertas[0].candidato) && ogG.ofertas[0].frete_info === 'grátis pela vitrine do Google', 'Google: oferta marcada, sem nota de vendedor, nota do produto só no texto');
+// as ofertas do Google só aparecem como possíveis joias
+const baseG = [h('d1', 'Shopee', 'Silicone Spray Lubrificante Alfa 300ml', 25, 4.8, 200, 900), h('d2', 'Shopee', 'Silicone Spray Lubrificante Beta 300ml', 27, 4.7, 100, 500)];
+const resG = R.calcularRanking(baseG, { busca: 'silicone spray', obrig: [], elim: [] }, baseG);
+const jG = R.joiasPossiveis(baseG, ogG.ofertas, { busca: 'silicone spray', obrig: [], elim: [] }, baseG, resG.ordemGrupos[0]);
+ok(resG.todas.every((o) => !/Google/.test(o.loja)) && jG.some((o) => o.chave === 'G1'), 'Google: fora do ranking principal, aparece em possíveis joias');
+// mais barata por unidade que o nº 1, mas fora do top 10 por não ter nota: também vira joia
+const muitos = Array.from({ length: 12 }, (_, i) => h('s' + i, 'Shopee', 'Silicone Spray Lubrificante Marca' + i + ' 300ml', 12 + i * 0.1, 4.9, 2000, 9000));
+const ofB = R.ofertasGoogle([{ titulo: 'Silicone Spray Lubrificante Mp10 300ml', preco: 11, loja: 'Loja Y', chave: 'GY', link: 'y' }, { titulo: 'Silicone Spray Lubrificante Zeta 300ml', preco: 40, loja: 'Loja W', chave: 'GW', link: 'w' }], [], [], 'silicone spray', []).ofertas;
+const rB = R.calcularRanking(muitos, { busca: 'silicone spray', obrig: [], elim: [] }, muitos);
+const jB = R.joiasPossiveis(muitos, ofB, { busca: 'silicone spray', obrig: [], elim: [] }, muitos, rB.ordemGrupos[0]);
+const gB = R.joiasGoogleBaratas(muitos, ofB, { busca: 'silicone spray', obrig: [], elim: [] }, muitos, rB.ordemGrupos[0], jB);
+ok(!jB.some((o) => o.chave === 'GY') && gB.length === 1 && gB[0].chave === 'GY' && gB[0].posicao > 10, `Google: oferta mais barata que o nº 1 fora do top 10 entra como joia (posição ${gB[0] && gB[0].posicao}); a mais cara não`);
+
+// 21) recusas em segundo plano
+ok(R.bloqueioDaResposta('amazon', 200, '<form action="/errors/validateCaptcha"></form>', '') === 'verificação (captcha) da Amazon', 'recusa: captcha da Amazon');
+ok(R.bloqueioDaResposta('google', 200, 'x', 'https://www.google.com/sorry/index?continue=x') && R.bloqueioDaResposta('magalu', 403, '', '') === 'HTTP 403', 'recusa: /sorry/ do Google e HTTP 403');
+ok(R.bloqueioDaResposta('magalu', 200, '<html><title>Access Denied</title>Reference #18.abc</html>', '') === 'verificação antirrobô da Magalu' && R.bloqueioDaResposta('magalu', 200, htmlBuscaZ, '') === null, 'recusa: página "Access Denied" da Magalu; página normal passa');
+
+// 22) ordem das lojas: as novas entram antes da Shopee
+const eo = { i: 0, tarefas: [{ t: 'ml_busca' }, { t: 'shopee_busca' }, { t: 'selecionar' }, { t: 'fim' }] };
+eo.tarefas.splice(R.posicaoAntesDaShopee(eo), 0, { t: 'magalu_busca' });
+eo.tarefas.splice(R.posicaoAntesDaShopee(eo), 0, { t: 'amazon_produto' });
+eo.tarefas.splice(R.posicaoAntesDaShopee(eo), 0, { t: 'google_busca' });
+ok(eo.tarefas.map((x) => x.t).join() === 'ml_busca,magalu_busca,amazon_produto,google_busca,shopee_busca,selecionar,fim', 'ordem: ML, Magalu, Amazon, Google e por último a Shopee');
+ok(R.lojaDaTarefa({ t: 'magalu_produto' }) === 'magalu' && R.lojaDaTarefa({ t: 'google_busca' }) === 'google' && R.lojaDaTarefa({ t: 'selecionar' }) === null && R.lojaDaTarefa({ t: 'ml_produto' }) === 'ml', 'lojaDaTarefa com as lojas novas');
+ok(R.urlBuscaMagalu('silicone spray', 1) === 'https://www.magazineluiza.com.br/busca/silicone+spray/' && R.urlBuscaMagalu('fita led', 2) === 'https://www.magazineluiza.com.br/busca/fita+led/?page=2', 'URL da busca da Magalu');
+ok(R.urlBuscaAmazon('silicone spray', 2) === 'https://www.amazon.com.br/s?k=silicone+spray&page=2' && /udm=28/.test(R.urlBuscaGoogle('x')), 'URLs da Amazon e do Google');
+
+// 23) ranking com as lojas novas: frete não lido vira alerta, obs vai para o resumo e a planilha
+const mix = [
+  Object.assign(h('Zp', 'Magazine Luiza', 'Silicone Spray Lubrificante Mp10 300ml', 17.91, 4.8, 26, null), { frete: 0, frete_info: 'frete não lido (a Magalu calcula pelo CEP)', obs: 'preço no Pix (no cartão R$ 19,90)' }),
+  Object.assign(h('Ap', 'Amazon', 'Silicone Spray Lubrificante Wurth 300ml', 21.5, 4.6, 1234, 1000), { frete: 9.9, frete_info: '', obs: 'vendidos = compras no mês passado (a Amazon não mostra o total)' }),
+  h('Sp', 'Shopee', 'Silicone Spray Lubrificante Unipega 300ml', 18.99, 4.9, 516, 893)
+];
+const rm = R.calcularRanking(mix, { busca: 'silicone spray', obrig: [], elim: [] }, mix);
+rm.quase = []; rm.joias = [];
+const oz = rm.todas.find((o) => o.chave === 'Zp'), oa = rm.todas.find((o) => o.chave === 'Ap');
+ok(oa.total === 31.4, 'Amazon: total = preço + frete');
+ok(R.alertasDaOferta(oz, rm).some((a) => /frete não lido/.test(a)) && !R.alertasDaOferta(oa, rm).length, 'Magalu sem frete lido ganha alerta; Amazon com frete não');
+const csvM = R.gerarCSV(rm);
+ok(/Magazine Luiza;Silicone Spray Lubrificante Mp10 300ml;.*\(preço no Pix \(no cartão R\$ 19,90\)\)/.test(csvM) && lerCSV(csvM).every((x) => x.length === 23), 'CSV: obs na situação e 23 colunas');
+const rsM = R.gerarResumo(rm, { busca: 'silicone spray', obrig: [], elim: [] }, { data: 'x', nBuscaShopee: 1, nBuscaML: 0, nBuscaOutras: 'Magalu 1, Amazon 1', notasFontes: ['Amazon: nota'], nVisitados: 3, avisos: [], falhas: [] });
+ok(/Mercado Livre 0, Magalu 1, Amazon 1/.test(rsM) && /\+ frete R\$ 9,90/.test(rsM) && /Obs\.: preço no Pix/.test(rsM) && /^Amazon: nota$/m.test(rsM), 'resumo: contagem das lojas novas, frete da Amazon e obs');
+// candidatos não abertos da Magalu/Amazon (cartão da busca) viram possíveis joias com frete não incluído
+const cand = R.candidatosNaoAbertos([], [], [], 'silicone spray', [], [{ loja: 'Amazon', chave: 'AX', nome: 'Silicone Spray Lubrificante 300ml', link: 'l', preco: 9, nota: 4, n_aval: 3 }]);
+ok(cand.length === 1 && cand[0].frete_info === 'frete não incluído' && cand[0].candidato === 'preço do cartão da busca', 'candidatos não abertos da Amazon');
+
+// ===================== 1.8.1: desafio antirrobô da Akamai (trecho do diagnóstico real da Magalu, 29/11/2026) =====================
+{
+  const akamai = '<html><body> <div id="sec-if-cpt-container" role="main" style="display: none"> <div class="behavioral-content"> <div id="sec-bc-text-container"></div> <div class="scf-akamai-logo-sec-abc"> <div class="scf-akamai-logo-msg"> <p class ="scf-akamai-protected-by">Powered and protected by</p> </div></div></div></body></html>';
+  ok(R.ehDesafioAkamai(akamai) === true, 'Akamai: reconhece o desafio da página real da Magalu');
+  ok(R.bloqueioDaResposta('magalu', 200, akamai, 'https://www.magazineluiza.com.br/busca/Fita+led+5m+rgb/') === 'desafio antirrobô (Akamai) da Magazine Luiza', 'Akamai: busca da Magalu com HTTP 200 vira recusa (não "0 anúncios lidos")');
+  ok(R.ehDesafioAkamai('<html><script id="__NEXT_DATA__">{"x":"security"}</script><p>sec-if algo</p></html>') === false, 'Akamai: página normal não é desafio');
+  ok(R.bloqueioDaResposta('magalu', 200, '<script id="__NEXT_DATA__" type="application/json">{}</script>', 'u') === null, 'Akamai: página normal da Magalu segue sem recusa');
+}
+
+
+// ===================== 1.9.0 =====================
+// a) medida: casos reais do CSV de 30/11/2026 ("Fita led 5m rgb")
+{
+  const KIT = 'KIT 5 e 10 metros de Fita Led 5050 DUAL 24 44 Teclas + Fonte +Controle Rgb Decoração Quarto SANCA TV';
+  const casos = [
+    ['Fita5m (sem fonte e controle)', KIT, '5 m'],             // era "50 m (5 × 10)": o nº 1 falso
+    ['10 metros +24 Teclas + Fonte', KIT, '10 m'],             // era 50 m
+    ['10metros + 44 Teclas +Fonte', KIT, '10 m'],              // era 50 m
+    ['5 metros + 24 Teclas + Fonte', KIT, '5 m'],              // era 25 m (5 × 5)
+    ['', KIT, 'tamanho ambíguo'],                              // o título oferece 5 e 10 m
+    ['', 'KIT 5 metros de Fita Led 5050 DUAL 24 Teclas', '5 m'],
+    ['', '5/10/15 Metros Fita Led RGB 5050 + App Controle', 'tamanho ambíguo'],
+    ['15M Led+ APP&24Controle', '5/10/15 Metros Fita Led RGB 5050', '15 m'],
+    ['', 'Fita Led Rgb 5, 10 ou 15 metros', 'tamanho ambíguo'],
+    ['', 'Fita Led 3 a 5 metros', 'tamanho ambíguo'],
+    ['', 'Fita 1,5 metros', '1,5 m'],                          // vírgula decimal não é lista
+    ['', 'Fita LED IP65 e 5m', '5 m'],
+    ['SEM FONTE,3 Unidades 15m total', 'Fita LED RGB 3528 5M 300 LEDs', '15 m'],
+    ['SEM FONTE, 3 Unidades 15m total', 'Fita LED RGB 3528 5M 300 LEDs', '15 m (total de 3 un)'],
+    ['', 'Kit 3 fitas 15m total', '15 m (total de 3 un)'],
+    ['', 'Kit 3 Fita Led Rgb 3528 Rolo 5m', '15 m (3 × 5)'],
+    ['5m', 'Kit 3 fitas led 5m', '15 m (3 × 5)'],
+    ['5m', 'Kit 2 fita led rgb', '10 m (2 × 5)'],
+    ['10m', 'Kit 2 fitas 5m', 'medida ambígua (o título fala em kit de 2 e a variação traz outra medida)'],
+    ['Kit 2 Fitas 5 metros Sem fonte', 'FITA LED ULTRA RGB De 5 Metros', '10 m (2 × 5)'],
+    ['Rolo10m', 'Fita LED', '10 m'],
+    ['', 'Fita LED x5m', 'sem medida'],                        // continua: "x5m" não é medida
+    ['', 'Fita Led Ip68 5m', '5 m'],                           // "ip68" não vira medida
+    ['', 'Fita Led Rgb 5050/5m', '5 m'],                       // 5050 é o LED, não outro tamanho
+    ['', 'Kit 2 fitas 5m 600 leds total', '10 m (2 × 5)'],     // "total" de LEDs não é total de metros
+    ['', 'Kit 3 rolos total de 15 metros', '15 m (total de 3 un)']
+  ];
+  for (const [v, t, e] of casos) { const m = R.medidaDaOferta(v, t); ok((m.texto || m.motivo) === e, `1.9.0 medida "${v}" | ${t.slice(0, 45)} → ${m.texto || m.motivo}`); }
+}
+
+// b) variação que é só o acessório (fonte, controle)
+{
+  ok(R.variacaoSoAcessorio('Fonte', 'fita led') && R.variacaoSoAcessorio('APENA FONTE', 'fita led').so && R.variacaoSoAcessorio('Fonte 12V 2A', 'fita led') && R.variacaoSoAcessorio('Fonte + Controle', 'fita led'), 'acessório: "Fonte", "APENA FONTE", "Fonte 12V 2A", "Fonte + Controle"');
+  ok(!R.variacaoSoAcessorio('Sem Fonte', 'fita led') && !R.variacaoSoAcessorio('Com Fonte', 'fita led') && !R.variacaoSoAcessorio('LED S/ FONTE', 'fita led') && !R.variacaoSoAcessorio('Controlador de 3 teclas,5M', 'fita led') && !R.variacaoSoAcessorio('Branco 5M', 'fita led') && !R.variacaoSoAcessorio('', 'fita led'), 'acessório: "Sem Fonte", "Com Fonte", "LED S/ FONTE", "Controlador…5M", "Branco 5M" não são');
+  ok(!R.variacaoSoAcessorio('Fonte', 'fonte 12v 5a'), 'acessório: quem busca "fonte" quer a fonte');
+  const a = { loja: 'Shopee', chave: 'S9.9', titulo: 'Fita LED RGB 3528 5m com Controle Remoto, Fonte Opcional', link: 'https://shopee.com.br/x-i.9.9', nota: 4.85, n_aval: 878, vendidos: 1000, frete: 0, descricao: 'fita',
+    variacoes: [{ nome: 'APENA FONTE', preco: 12.49, tem_estoque: true }, { nome: 'FITA DE LED+CONTROLE', preco: 19.99, tem_estoque: true }, { nome: 'FITA DE LED+CONTROLE+FONTE', preco: 27.99, tem_estoque: true }] };
+  const b = { loja: 'Shopee', chave: 'S8.8', titulo: 'Fita LED 5m RGB', link: 'l', nota: 4.8, n_aval: 100, vendidos: 100, frete: 0, descricao: 'fita',
+    variacoes: [{ nome: 'Fonte', preco: 30, tem_estoque: true }, { nome: 'Sem fonte', preco: 20, tem_estoque: true }] };
+  const r = R.calcularRanking([a, b], { busca: 'fita led 5m rgb', obrigT: [], elimT: [], obrigD: [], elimD: [] }, []);
+  ok(r.eliminados.some((o) => o.variacao === 'APENA FONTE' && /só o acessório/.test(o.motivo)) && r.ranking.comprimento[0].variacao === 'FITA DE LED+CONTROLE', 'ranking: "APENA FONTE" sai; fica a fita com controle');
+  ok(r.todas.some((o) => o.variacao === 'Fonte' && o.chave === 'S8.8'), 'ranking: "Fonte" mais cara que "Sem fonte" fica (é a fita com fonte)');
+}
+
+// c) termos separados: título e descrição/ficha
+{
+  const mk = (k, tit, desc, ficha, extra) => Object.assign({ loja: 'Shopee', chave: k, titulo: tit, link: 'https://shopee.com.br/a-i.1.' + k, nota: 4.8, n_aval: 50, vendidos: 100, frete: 0, descricao: desc, ficha, variacoes: [{ nome: '', preco: 20, tem_estoque: true }] }, extra || {});
+  const lote = [
+    mk('1', 'Fita LED RGB 5m 12v', 'fita boa', 'Tensão: 12V; Grau de proteção: IP65'),
+    mk('2', 'Fita LED RGB 5m', 'alimentação USB 5V', 'Tensão: 5V'),
+    mk('3', 'Fita LED RGB 5m Neon', 'fita', 'Tensão: 12V'),
+    mk('4', 'Fita LED RGB 5m', 'fita', 'Grau de proteção: IP65', { titulo: 'Fita LED RGB 5m usb' }),
+    mk('5', 'Fita LED RGB 5m 12v', '', '', { nao_aberto: true }),
+    mk('6', 'Fita LED RGB 5m', 'sem tensão', '')
+  ];
+  const cfgF = { busca: 'fita led rgb', obrigT: ['rgb'], elimT: ['neon'], obrigD: ['12v'], elimD: ['usb'] };
+  const r = R.calcularRanking(lote, cfgF, []);
+  const mot = (k) => (r.eliminados.find((o) => o.chave === k) || {}).motivo;
+  ok(r.todas.some((o) => o.chave === '1'), 'termos: 12V na ficha passa no obrigatório da descrição');
+  ok(mot('2') === 'tem "usb" (na descrição/ficha)', 'termos: "usb" na descrição elimina → ' + mot('2'));
+  ok(mot('3') === 'tem "neon" no título', 'termos: "neon" no título elimina → ' + mot('3'));
+  ok(mot('4') === 'tem "usb" (no título)', 'termos: "usb" (termo da descrição) também vale no título → ' + mot('4'));
+  const o5 = r.todas.find((o) => o.chave === '5');
+  ok(o5 && o5.desc_nao_conferida && R.alertasDaOferta(o5, r).some((x) => /descrição não lida/.test(x)), 'termos: não aberto com 12v no título passa, com ⚠ de descrição não conferida');
+  ok(/^falta: 12v/.test(mot('6')), 'termos: sem 12v em lugar nenhum sai (falta) → ' + mot('6'));
+  const r2 = R.calcularRanking([mk('7', 'Fita LED 5m', 'rgb na descrição', '')], { busca: 'fita led', obrigT: ['rgb'], elimT: [], obrigD: [], elimD: [] }, []);
+  ok(/^falta no título: rgb/.test(r2.eliminados[0].motivo), 'termos: obrigatório no título não aceita a descrição');
+  // configuração antiga (obrig/elim) = campos da descrição
+  const F = R.filtrosDoCfg({ obrig: ['lubrificante'], elim: ['usado'] });
+  ok(F.obrigD[0] === 'lubrificante' && F.elimD[0] === 'usado' && !F.obrigT.length && F.elim[0] === 'usado', 'termos: configuração da 1.8.1 vira os campos da descrição');
+  ok(/Obrigatórios no título: rgb .*Eliminam na descrição\/ficha: usb/.test(R.textoFiltros(cfgF)), 'termos: resumo mostra os 4 campos');
+  // quase passaram: eliminado só pelo obrigatório do título
+  const base = [mk('8', 'Fita LED RGB 5m 12v', 'x', ''), mk('9', 'Fita LED 5m 12v barata', 'rgb', '', { variacoes: [{ nome: '', preco: 5, tem_estoque: true }] })];
+  const cq = { busca: 'fita led', obrigT: ['rgb'], elimT: [], obrigD: [], elimD: [] };
+  const rq = R.calcularRanking(base, cq, []);
+  const q = R.quasePassaram(base, rq, cq, []);
+  ok(q.length === 1 && q[0].chave === '9', 'termos: quem saiu só pelo obrigatório do título aparece em "eliminados só pelo termo"');
+  // escolherParaAbrir não abre quem não tem o obrigatório do título
+  const itens = [{ nome: 'Fita LED RGB 5m', preco: 20, nota: 4.8, n_aval: 10, vendidos: 10, chave: 'a', loja: 'Shopee' }, { nome: 'Fita LED 5m branca', preco: 10, nota: 4.9, n_aval: 100, vendidos: 100, chave: 'b', loja: 'Shopee' }];
+  const esc = R.escolherParaAbrir(itens, 5, [], 4.7, 'fita led', null, ['rgb']);
+  ok(esc.length === 1 && esc[0].chave === 'a', 'escolherParaAbrir: pula quem não tem o obrigatório do título');
+}
+
+// d) ficha técnica de cada loja (JSON montado no formato conhecido; não são cópias de páginas reais)
+{
+  const shopee = JSON.stringify({ data: { item: { item_id: 23492667999, shop_id: 1099815630, title: 'Fita Led 5050', price: 2750000, description: 'Fita de LED 5050 RGB.',
+    attributes: [{ name: 'Marca', value: 'Sem marca' }, { name: 'Tensão', value: '12V' }, { name: 'Comprimento', value: '5 m' }, { name: 'Vazio', value: '' }],
+    models: [{ name: 'Fita5m', price: 2750000, stock: 10 }], tier_variations: [{ name: 'Tamanho', options: ['Fita5m'] }] }, product_review: { rating_star: 4.8, total_rating_count: 1015, historical_sold: 2000 } } });
+  const p = R.lerProdutoShopee(shopee);
+  ok(p.ficha === 'Marca: Sem marca; Tensão: 12V; Comprimento: 5 m' && p.descricao === 'Fita de LED 5050 RGB.', 'Shopee: ficha (attributes) separada da descrição → ' + p.ficha);
+  const fs2 = R.fichaDeChaves({ x: { factsheet: [{ displayName: 'Ficha-técnica', elements: [{ displayName: 'Informações técnicas', elements: [{ displayName: 'Tensão', elements: [{ value: 'Bivolt' }] }, { displayName: 'Grau de proteção', elements: [{ value: 'IP65' }] }] }] }] } }, /^factsheet$/);
+  ok(fs2.join('; ') === 'Tensão: Bivolt; Grau de proteção: IP65', 'Magalu: factsheet aninhada → ' + fs2.join('; '));
+  const html = '<script id="__NEXT_DATA__" type="application/json">' + JSON.stringify({ props: { pageProps: { data: { product: { title: 'Kit Fita Led RGB 5050 5m', description: 'Descrição longa da fita de led com controle remoto', price: { bestPrice: 33.99 }, url: '/kit-fita/p/abc12345/cj/fted/',
+    factsheet: [{ displayName: 'Ficha-técnica', elements: [{ displayName: 'Especificações', elements: [{ displayName: 'Voltagem', elements: [{ value: '12V' }] }] }] }] } } } } }) + '</script>' +
+    '<script type="application/ld+json">{"@type":"Product","name":"Kit Fita Led RGB 5050 5m","offers":{"price":"33.99"},"additionalProperty":[{"@type":"PropertyValue","name":"Cor","value":"RGB"}]}</script>';
+  const pm = R.lerProdutoMagalu(html);
+  ok(pm.ficha === 'Voltagem: 12V; Cor: RGB', 'Magalu: ficha do __NEXT_DATA__ + additionalProperty do JSON-LD → ' + pm.ficha);
+  const vm = R.montarVisitaMagalu({ chave: 'Zabc', u: 'https://www.magazineluiza.com.br/kit-fita/p/abc12345/', nome: 'Kit', c: {} }, pm);
+  ok(vm.visita.ficha === pm.ficha, 'Magalu: a ficha vai para a visita');
+  const r = R.calcularRanking([Object.assign({ loja: 'Magazine Luiza', chave: 'Z', titulo: 'Kit Fita Led RGB 5050 5m', link: 'l', nota: 4, n_aval: 3, vendidos: null, frete: 0, descricao: 'fita', ficha: 'Voltagem: 12V', variacoes: [{ nome: '', preco: 33.99, tem_estoque: true }] })], { busca: 'fita led', obrigT: [], elimT: [], obrigD: ['12v'], elimD: [] }, []);
+  ok(r.todas.length === 1, 'ranking: termo obrigatório achado só na ficha');
+  const rs = R.gerarResumo(Object.assign(r, { joias: [], quase: [] }), { busca: 'fita led', obrigT: [], elimT: [], obrigD: ['12v'], elimD: [] }, { data: 'x', nBuscaShopee: 0, nBuscaML: 0, nVisitados: 1, avisos: [], falhas: [] });
+  ok(/^   Ficha: Voltagem: 12V$/m.test(rs) && /Obrigatórios na descrição\/ficha: 12v/.test(rs), 'resumo: mostra a ficha e os termos');
+}
+
+// e) links da planilha
+{
+  const click = 'https://click1.mercadolivre.com.br/mclics/clicks/external/MLB/count?a=QSFovPvgfTpGW%2F9VlHBGkHUwnJTVJemE4yV9D097ThpmL' + 'x'.repeat(1100) + '&pdp_filters=item_id%3AMLB6741206700';
+  ok(R.linkCurto(click) === 'https://produto.mercadolivre.com.br/MLB-6741206700', 'link: propaganda do ML (1.242 caracteres no CSV real) vira o link do anúncio');
+  const sh = 'https://shopee.com.br/' + 'Fita-Led-'.repeat(30) + '-i.1099815630.23492667999';
+  ok(R.linkCurto(sh) === 'https://shopee.com.br/product/1099815630/23492667999', 'link: Shopee com mais de 255 caracteres encurta');
+  const curto = 'https://shopee.com.br/KIT-5-e-10-metros-i.1099815630.23492667999';
+  ok(R.linkCurto(curto) === curto, 'link: link curto fica igual');
+  ok(R.celulaLink(curto, 'pt') === '"=HIPERLINK(""' + curto + '"";""Abrir"")"', 'link: fórmula em português com ";"');
+  ok(R.celulaLink(curto, 'en') === '"=HYPERLINK(""' + curto + '"",""Abrir"")"', 'link: fórmula em inglês com ","');
+  ok(R.celulaLink(curto, 'url') === curto, 'link: só o endereço');
+  ok(R.csvCampo('+ Fonte') === ' + Fonte' && R.csvCampo('=1+1') === ' =1+1' && R.csvCampo('27,50') === '27,50' && R.csvCampo('-') === ' -', 'CSV: texto que começa com + = - não vira fórmula');
+  const r = R.calcularRanking([{ loja: 'Mercado Livre', chave: 'M1', titulo: 'Fita Led 5m', link: click, nota: 4.8, n_aval: 10, vendidos: 10, frete: 0, descricao: '', variacoes: [{ nome: '', preco: 20, tem_estoque: true }] }], { busca: 'fita led' }, []);
+  r.joias = []; r.quase = []; r.links = 'pt';
+  const t = lerCSV(R.gerarCSV(r));
+  ok(t[1][17] === '=HIPERLINK("https://produto.mercadolivre.com.br/MLB-6741206700";"Abrir")' && t[1][22] === 'https://produto.mercadolivre.com.br/MLB-6741206700' && t[0][17] === 'Link', 'CSV: coluna Link com HIPERLINK e endereço no fim');
+}
+
+
+// ===================== 1.9.1 =====================
+// a) "KIT 5 10 20 metros" (anúncio real da Shopee, teste de 30/11/2026 07:16): a lista separada só por espaços não é kit de 5
+{
+  const T = 'KIT 5 10 20 metros de Fita Led 5050 Rgb + Fonte + Controle 44 Tecla Decoração Quarto SANCA TV';
+  const casos = [
+    ['5 metros 44 teclas c/FONTE', T, '5 m'],      // na 1.9.0: "medida ambígua (o título fala em kit de 5…)"
+    ['10 metros 44 teclas c/FONTE', T, '10 m'],
+    ['20 metros 2 controles', T, '20 m'],           // na 1.9.0: 100 m (5 × 20)
+    ['', T, 'tamanho ambíguo'],
+    ['', 'Kit 3 5m fita', '15 m (3 × 5)'],          // 2 números: continua kit de 3 × 5 m
+    ['', 'Kit 2 Fita Led 5050 5m', '10 m (2 × 5)'],
+    ['', 'Fita 3528 300 leds 5 10 15 m', 'tamanho ambíguo'],
+    ['', 'Fita Led 20 10 5 metros', '5 m']          // fora de ordem: não é lista
+  ];
+  for (const [v, t, e] of casos) { const m = R.medidaDaOferta(v, t); ok((m.texto || m.motivo) === e, `1.9.1 medida "${v}" | ${t.slice(0, 40)} → ${m.texto || m.motivo}`); }
+}
+// b) planilha .xlsx com links de verdade
+{
+  const an = [{ loja: 'Shopee', chave: 'S1', titulo: 'Fita LED 5m', link: 'https://shopee.com.br/Fita-i.1.2', nota: 4.8, n_aval: 10, vendidos: 10, frete: 0, descricao: '', variacoes: [{ nome: '+ Fonte & "plus"', preco: 27.5, tem_estoque: true }] }];
+  const r = R.calcularRanking(an, { busca: 'fita led' }, []);
+  r.joias = []; r.quase = []; r.links = 'pt';
+  const x = R.gerarXLSX(R.gerarCSV(r));
+  const b = Buffer.from(x);
+  ok(b.readUInt32LE(0) === 0x04034b50 && b.readUInt32LE(b.length - 22) === 0x06054b50, 'xlsx: é um ZIP (assinaturas do começo e do fim)');
+  // lê os arquivos do ZIP (sem compressão) e confere o CRC de cada um
+  const arqs = {};
+  let k = 0, crcOk = true;
+  while (b.readUInt32LE(k) === 0x04034b50) {
+    const crc = b.readUInt32LE(k + 14), tam = b.readUInt32LE(k + 18), nl = b.readUInt16LE(k + 26), el = b.readUInt16LE(k + 28);
+    const nome = b.slice(k + 30, k + 30 + nl).toString('utf8'), dados = b.slice(k + 30 + nl + el, k + 30 + nl + el + tam);
+    if (R.crc32(dados) !== crc) crcOk = false;
+    arqs[nome] = dados.toString('utf8');
+    k += 30 + nl + el + tam;
+  }
+  ok(crcOk && Object.keys(arqs).length === 7 && arqs['xl/worksheets/sheet1.xml'] && arqs['[Content_Types].xml'], 'xlsx: 7 arquivos com CRC certo');
+  const sh = arqs['xl/worksheets/sheet1.xml'], rel = arqs['xl/worksheets/_rels/sheet1.xml.rels'];
+  ok(/<c r="R2" t="inlineStr" s="2"><is><t xml:space="preserve">Abrir<\/t><\/is><\/c>/.test(sh) && /<hyperlink ref="R2" r:id="rL1"\/>/.test(sh) && /Target="https:\/\/shopee\.com\.br\/Fita-i\.1\.2" TargetMode="External"/.test(rel), 'xlsx: coluna Link com "Abrir" e link externo de verdade');
+  ok(/<c r="F2" s="3"><v>27\.50<\/v><\/c>/.test(sh), 'xlsx: preço vira número com 2 casas');
+  ok(/\+ Fonte &amp; &quot;plus&quot;/.test(sh) && !/> \+ Fonte/.test(sh), 'xlsx: texto com & e aspas escapado, sem o espaço de proteção do CSV');
+  ok(R.lerCSVTexto('a;"b;c"\r\n1;"x ""y"""\r\n').length === 2 && R.lerCSVTexto('a;"b;c"\r\n1;"x ""y"""\r\n')[1][1] === 'x "y"', 'leitor de CSV: aspas e ";" dentro do campo');
+}
+
+console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTUDO OK');
+process.exit(falhas ? 1 : 0);
