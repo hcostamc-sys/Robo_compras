@@ -1,4 +1,4 @@
-const R = require(process.argv[2]);
+const R = require(require('path').resolve(process.argv[2])); // caminho a partir da pasta onde o comando roda
 let falhas = 0;
 const ok = (cond, msg) => { if (!cond) { falhas++; console.log('FALHOU:', msg); } else console.log('ok  ', msg); };
 // 1.9.0: leitor de CSV de verdade (a fórmula do link tem ";" dentro das aspas)

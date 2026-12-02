@@ -2,6 +2,8 @@
 // @name         Robô de Compras
 // @namespace    heric.robo.compras
 // @version      1.9.1
+// @updateURL    https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js
+// @downloadURL  https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js
 // @description  Busca no Mercado Livre, na Magazine Luiza, na Amazon, no Google Shopping e, por último, na Shopee; abre os melhores anúncios, calcula o custo-benefício e baixa a planilha e o resumo.
 // @match        https://example.com/*
 // @match        https://shopee.com.br/*

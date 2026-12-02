@@ -1,6 +1,6 @@
 // Testa no Chromium (Playwright) os leitores que precisam de página (DOM): Amazon, Magalu pelo texto dos cartões e Google Shopping.
 // As páginas abaixo foram montadas à mão no formato descrito por serviços de raspagem (2021–2026); NÃO são cópias de páginas reais.
-// Rodar: node teste_parsers_1.9.1.js ./robo_compras_1.9.1.user.js
+// Rodar (na raiz do repositório): node tests/teste_parsers.js ./robo-compras.user.js
 const { chromium } = require('playwright');
 const fs = require('fs');
 const SCRIPT = fs.readFileSync(process.argv[2], 'utf8');

@@ -8,7 +8,7 @@
 // Cenário "akamai": a Magalu responde com o desafio antirrobô da Akamai (como no diagnóstico real de 29/11/2026) em segundo plano
 //   e na tela; na tela ele se resolve sozinho e recarrega a página. Cenário "akamai_preso": o desafio recarrega sem parar;
 //   o robô tem de pular a Magalu depois do limite (encurtado no teste para 15 s) e seguir.
-// Rodar: node teste_travamento_1.9.1.js ./robo_compras_1.9.1.user.js semrobo|apaga|akamai|akamai_preso
+// Rodar (na raiz do repositório): node tests/teste_travamento.js ./robo-compras.user.js semrobo|apaga|akamai|akamai_preso
 const { chromium } = require('playwright');
 const fs = require('fs');
 const CEN = process.argv[3] || 'apaga';

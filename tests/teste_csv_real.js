@@ -1,6 +1,6 @@
 // 1.9.1: refaz o ranking com os anúncios da planilha real de 30/11/2026 ("Fita led 5m rgb", versão 1.8.1).
 // Sem descrição (a planilha não traz), mas com títulos, variações, preços, notas e vendidos reais.
-// Rodar: node teste_csv_real_1.9.1.js ./robo_compras_1.9.1.user.js ./dados_teste/planilha_real_20261130_0622.csv
+// Rodar (na raiz do repositório): node tests/teste_csv_real.js ./robo-compras.user.js ./tests/dados/planilha_real_20261130_0622.csv
 const fs = require('fs');
 const R = require(require('path').resolve(process.argv[2]));
 const txt = fs.readFileSync(process.argv[3], 'utf8').replace(/^﻿/, '');

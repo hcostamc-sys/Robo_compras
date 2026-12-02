@@ -1,0 +1,6 @@
+# Arquivos gerados quando os testes rodam na raiz
+shot_*.png
+dl_*
+estado*.json
+final*.txt
+node_modules/
