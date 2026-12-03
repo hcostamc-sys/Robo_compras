@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Robô de Compras
 // @namespace    heric.robo.compras
-// @version      1.9.1
+// @version      1.10.0
 // @updateURL    https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js
 // @downloadURL  https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js
 // @description  Busca no Mercado Livre, na Magazine Luiza, na Amazon, no Google Shopping e, por último, na Shopee; abre os melhores anúncios, calcula o custo-benefício e baixa a planilha e o resumo.
@@ -39,7 +39,7 @@
 
   /* NÚCLEO-INÍCIO — funções puras (sem página), testáveis fora do navegador */
 
-  const VERSAO = '1.9.1';
+  const VERSAO = '1.10.0';
   const CEP_ALVO = '13053244';
   const BAYES_M = 20;            // "avaliações fictícias" na média da busca (nota ajustada)
   const PESO_PRECO = 0.60;       // peso do preço por unidade na pontuação
@@ -293,9 +293,10 @@
 
   // Anúncios da busca da Shopee que não foram abertos, mas têm preço único e todas as palavras da busca:
   // entram no ranking com os dados da busca (sem descrição).
-  function naoAbertosShopee(buscaShopee, visitados, busca, elim) {
+  // 1.10.0: A = assunto da busca (montarAssunto); sem ele, monta com os títulos da própria busca da Shopee
+  function naoAbertosShopee(buscaShopee, visitados, busca, elim, A) {
     const abertos = new Set(visitados.map((v) => v.chave));
-    const termos = termosRelevantes(busca || '');
+    A = A || montarAssunto(busca, titulosDaBusca(buscaShopee));
     const elimN = (elim || []).filter(Boolean);
     const vistos = new Set();
     const res = [];
@@ -304,7 +305,7 @@
       vistos.add(it.chave);
       if (it.preco_unico !== true || !(it.preco > 0)) continue;
       const tn = semAcento(it.nome);
-      if (termos.length && !termos.every((t) => tn.includes(t))) continue;
+      if (!ehDoAssunto(it.nome, A)) continue;
       if (elimN.some((t) => temTermoQueElimina(tn, t))) continue;
       res.push({
         loja: 'Shopee', chave: it.chave, titulo: it.nome, link: it.link, nota: it.nota, n_aval: it.n_aval,
@@ -318,9 +319,9 @@
   // Anúncios da busca que não foram abertos e cujo preço não é garantido (Shopee: muda por variação ou não dá para saber;
   // ML: preço do cartão, frete só conhecido quando o cartão diz grátis). Servem só para apontar possíveis joias.
   // 1.8.0: "outras" = itens da busca da Magalu e da Amazon (preço do cartão; frete só quando o cartão diz grátis)
-  function candidatosNaoAbertos(buscaShopee, buscaML, chavesUsadas, busca, elim, outras) {
+  function candidatosNaoAbertos(buscaShopee, buscaML, chavesUsadas, busca, elim, outras, A) {
     const usados = new Set(chavesUsadas);
-    const termos = termosRelevantes(busca || '');
+    A = A || montarAssunto(busca, titulosDaBusca((buscaShopee || []).concat(buscaML || [], outras || [])));
     const elimN = (elim || []).filter(Boolean);
     const res = [];
     for (const it of (buscaShopee || []).concat(buscaML || [], outras || [])) {
@@ -328,7 +329,7 @@
       usados.add(it.chave);
       if (!(it.preco > 0)) continue;
       const tn = semAcento(it.nome);
-      if (termos.length && !termos.every((t) => tn.includes(t))) continue;
+      if (!ehDoAssunto(it.nome, A)) continue;
       if (elimN.some((t) => temTermoQueElimina(tn, t))) continue;
       const ml = it.loja === 'Mercado Livre', sh = it.loja === 'Shopee';
       res.push({
@@ -706,6 +707,10 @@
   function calcularRanking(anuncios, cfg, todosDaBusca) {
     const C = mediaDasNotas(todosDaBusca && todosDaBusca.length ? todosDaBusca : anuncios);
     const F = filtrosDoCfg(cfg);
+    // 1.10.0 (parte 1.1): quem não é o produto buscado sai sem ir para "Eliminados"; a contagem por loja vai no resumo
+    const A = montarAssunto(cfg.busca, titulosDaBusca(todosDaBusca && todosDaBusca.length ? todosDaBusca : anuncios));
+    const FA = filtrarAssunto(anuncios, A, (a) => a.titulo);
+    anuncios = FA.ok;
     const usaDesc = F.obrigD.length + F.elimD.length > 0;
     const ofertas = [], eliminados = [], semMedida = [], pendentes = [];
     for (const a of anuncios) {
@@ -810,7 +815,7 @@
     }
     // grupo principal = o que tem mais anúncios diferentes (antes contava variações: um anúncio com 30 tamanhos decidia o grupo)
     const ordemGrupos = Object.keys(grupos).sort((a, b) => ranking[b].length - ranking[a].length || grupos[b].length - grupos[a].length);
-    return { C, modoItem, ordemGrupos, ranking, todas: validas, eliminados, semMedida, refs, resgatados };
+    return { C, modoItem, ordemGrupos, ranking, todas: validas, eliminados, semMedida, refs, resgatados, foraAssunto: FA.fora, assuntoIgnorado: FA.ignoradas, assunto: A };
   }
 
   // palavras que não identificam o produto (quantidade, embalagem, propaganda)
@@ -991,6 +996,19 @@
     ]);
   }
 
+  // 1.10.0: linhas do resumo sobre a regra "é o produto buscado?"
+  function linhasAssunto(res) {
+    const L = [], fora = res.foraAssunto || {}, A = res.assunto;
+    const lista = Object.entries(fora).filter((x) => x[1] > 0);
+    const total = lista.reduce((s, x) => s + x[1], 0);
+    if (A && A.ativo) {
+      const regra = [A.nomes.length ? `nome do produto: ${A.nomes.join(' ou ')}` : '', A.codigos.length ? `código: ${A.codigos.map((x) => x.c.toUpperCase()).join(', ')}` : '', A.outras.length ? `outras palavras: ${A.outras.map((x) => x.w).join(', ')}${A.codigos.length ? '' : A.tol ? ' (pode faltar 1)' : ''}` : '', A.codigos.length ? 'sem o código, precisa de todas as palavras e medidas da busca' : ''].filter(Boolean).join('; ');
+      L.push(`Fora do assunto (não são o produto buscado; não listados): ${total ? lista.map((x) => `${x[0]} ${x[1]}`).join(', ') : 'nenhum'}. Regra: ${regra}.`);
+    }
+    if ((res.assuntoIgnorado || []).length) L.push(`Regra do assunto não aplicada em: ${res.assuntoIgnorado.join(', ')} (tiraria todos os anúncios dessa loja; confira a lista dela).`);
+    return L;
+  }
+
   function gerarResumo(res, cfg, info) {
     const L = [];
     L.push(`ROBÔ DE COMPRAS ${VERSAO} — resumo para o Claude`);
@@ -1042,6 +1060,7 @@
     }
     L.push('');
     L.push(`Fora do ranking (sem medida ou tamanho ambíguo): ${res.semMedida.length} ofertas. Eliminadas: ${res.eliminados.length}.`);
+    for (const l of linhasAssunto(res)) L.push(l);
     const motivos = {};
     // 1.9.0: a variação de acessório traz o nome no motivo; no resumo, conta junto
     for (const e of res.eliminados) { const m = /^variação parece ser só o acessório/.test(e.motivo) ? 'variação que parece ser só o acessório (fonte, controle…)' : e.motivo; motivos[m] = (motivos[m] || 0) + 1; }
@@ -1056,6 +1075,112 @@
     return [...new Set(semAcento(busca).split(/[^a-z0-9]+/).filter((t) => t && !PALAVRAS_VAZIAS.has(t) && !/^\d/.test(t)))];
   }
 
+  // ---------- 1.10.0 (parte 1.1): o anúncio é o produto buscado?
+  // O que vem depois de "para", "p/", "pra", "compatível", "serve" é onde a peça serve, não o que ela é
+  // ("Carregador para Bateria Dewalt", "Mangueira p/ Purificador"). A parte antes disso é a "cabeça" do título.
+  const RE_CORTE_ASSUNTO = /(?:^|[^a-z0-9])(?:(?:para|pra|compativel|compativeis|serve|servem)(?![a-z0-9])|p\/)/;
+  // junta número e unidade ("20 v" = "20v", "5 ah" = "5ah"), sem colar número em palavra ("Kit 06 Spray" fica como está)
+  function normAssunto(s) { return semAcento(s).replace(/(\d)\s+(?=(?:v|w|a|ah|mah|ml|l|lt|g|gr|kg|m|mt|cm|mm|pol|hz|gb|tb|mb)(?![a-z0-9]))/g, '$1').replace(/\s+/g, ' ').trim(); }
+  function cabecaDoTitulo(tNorm) { const m = tNorm.match(RE_CORTE_ASSUNTO); return m ? tNorm.slice(0, m.index) : tNorm; }
+  // palavra no início de uma palavra do texto, com plural nos dois sentidos ("filtro" acha "filtros"; "baterias" acha "bateria")
+  function radical(w) { return w.length > 4 && /es$/.test(w) ? w.slice(0, -2) : w.length > 3 && /s$/.test(w) ? w.slice(0, -1) : w; }
+  function temPalavra(tNorm, w) { return new RegExp('(?:^|[^a-z0-9])' + radical(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(tNorm); }
+  function mesmaPalavra(a, b) { return a === b || radical(a) === radical(b); }
+  // código de modelo: letra + número, 4 ou mais caracteres, sem ser medida ("dcb205", "cpb33af", "mp10"; não "220v" nem "300ml")
+  function ehCodigoModelo(w) { return w.length >= 4 && /[a-z]/.test(w) && /\d/.test(w) && !/^\d+(?:[.,]\d+)?[a-z]{1,4}$/.test(w); }
+  // aceita "DCB 205", "DCB-205", "dcb205b3"
+  function reCodigo(c) { return new RegExp('(?:^|[^a-z0-9])' + c.match(/[a-z]+|\d+/g).join('[\\s.\\-]?')); }
+  // primeira palavra do título que diz o que é (pula kit, número, medida, "de"...)
+  function palavraDeAbertura(titulo) {
+    for (const w of semAcento(titulo).split(/[^a-z0-9]+/)) {
+      if (!w || PALAVRAS_VAZIAS.has(w) || PALAVRAS_GENERICAS.has(w) || /^\d/.test(w)) continue;
+      return w;
+    }
+    return '';
+  }
+  // Monta o "assunto" da busca. titulos = títulos que as lojas devolveram na busca: deles sai quais palavras da busca
+  // são nomes do mesmo produto ("filtro", "purificador" e "bebedouro" abrem títulos de produtos que não dizem "filtro").
+  // Sem lista fixa: uma palavra da busca vira nome quando abre pelo menos 2 títulos e (a) na metade ou mais deles a 1ª
+  // palavra da busca não aparece, ou (b) abre 30% ou mais dos títulos em que aparece e pelo menos 1 deles não tem a
+  // 1ª palavra (o vendedor enche o título de sinônimos: "Purificador Filtro Bebedouro…"). A 1ª palavra é sempre nome.
+  function montarAssunto(busca, titulos) {
+    const b = normAssunto(busca || '');
+    const m = b.match(RE_CORTE_ASSUNTO);
+    const partes = [[m ? b.slice(0, m.index) : b, false], [m ? b.slice(m.index + m[0].length) : '', true]]; // [texto, livre]
+    const palavras = [], codigos = [], medidas = [], vistos = new Set();
+    for (const [txt, livre] of partes) {
+      for (const w of txt.split(/[^a-z0-9.,]+/).map((x) => x.replace(/^[.,]+|[.,]+$/g, ''))) {
+        if (!w || vistos.has(w) || PALAVRAS_VAZIAS.has(w) || PALAVRAS_GENERICAS.has(w)) continue;
+        vistos.add(w);
+        if (/^\d+(?:[.,]\d+)?[a-z]{1,4}$/.test(w)) medidas.push({ w, livre });
+        else if (/^\d/.test(w)) continue;                                     // número solto
+        else if (ehCodigoModelo(w)) codigos.push({ c: w, livre });
+        else if (/\d/.test(w)) continue;                                      // pedaço curto de código ("b3" de "DCB205-B3")
+        else palavras.push({ w, livre });
+      }
+    }
+    const cab = palavras.filter((p) => !p.livre);
+    const nomes = cab.length ? [cab[0].w] : [];
+    if (cab.length > 1 && titulos && titulos.length) {
+      const abre = {}, semPrim = {}, contem = {};
+      for (const t of titulos) {
+        const tn = normAssunto(t);
+        for (const x of cab.slice(1)) if (temPalavra(tn, x.w)) contem[x.w] = (contem[x.w] || 0) + 1;
+        const ab = palavraDeAbertura(t);
+        if (!ab) continue;
+        const p = cab.slice(1).find((x) => mesmaPalavra(ab, x.w));
+        if (!p) continue;
+        abre[p.w] = (abre[p.w] || 0) + 1;
+        if (!temPalavra(normAssunto(t), cab[0].w)) semPrim[p.w] = (semPrim[p.w] || 0) + 1;
+      }
+      for (const p of cab.slice(1)) {
+        const a = abre[p.w] || 0, sp = semPrim[p.w] || 0;
+        if (a >= 2 && (sp * 2 >= a || (sp >= 1 && a >= 0.3 * (contem[p.w] || a)))) nomes.push(p.w);
+      }
+    }
+    const outras = palavras.filter((p) => !nomes.includes(p.w) || p.livre);
+    return { ativo: palavras.length + codigos.length > 0, nomes, outras, palavras, codigos: codigos.map((x) => ({ re: reCodigo(x.c), c: x.c, livre: x.livre })), medidas, tol: outras.length >= 3 ? 1 : 0 };
+  }
+  // Com código de modelo na busca: entra quem tem o código na cabeça do título, ou quem tem todas as palavras e as
+  // medidas da busca ("Bateria Dewalt 20v 5ah" sem o código entra; "… 2ah" e "Bateria Makita 20v 5ah" não).
+  // Sem código: o nome na cabeça e as outras palavras, podendo faltar 1 quando são 3 ou mais.
+  function ehDoAssunto(titulo, A) {
+    if (!A || !A.ativo) return true;
+    const t = normAssunto(titulo), cab = cabecaDoTitulo(t);
+    const onde = (x) => (x.livre ? t : cab);
+    if (A.codigos.some((x) => x.re.test(onde(x)))) return true;
+    if (A.nomes.length && !A.nomes.some((w) => temPalavra(cab, w))) return false;
+    const falta = A.outras.filter((p) => !temPalavra(onde(p), p.w));
+    if (A.codigos.length) return A.palavras.length > 0 && A.palavras.every((p) => temPalavra(onde(p), p.w)) && A.medidas.every((x) => temPalavra(onde(x), x.w));
+    // título que abre com o nome do produto ("Purificador Speciale IBBL 127V") pode não ter mais 1 palavra da cabeça
+    // da busca ("água"); as palavras de depois do "para" da busca ("Suporte para TV") não entram nessa folga
+    const faltaLivre = falta.filter((p) => p.livre).length;
+    if (faltaLivre > A.tol) return false;
+    // a palavra que falta na cabeça aparece depois do "para/compatível": é peça ou genérico que serve nela, sem folga
+    const cauda = t.slice(cab.length);
+    const ab = palavraDeAbertura(titulo);
+    const abreComNome = !!ab && A.nomes.some((w) => mesmaPalavra(ab, w)) && !falta.some((p) => !p.livre && temPalavra(cauda, p.w));
+    return falta.length <= A.tol + (abreComNome ? 1 : 0);
+  }
+  function titulosDaBusca(lista) { return (lista || []).map((x) => x && (x.nome || x.titulo)).filter(Boolean); }
+  function lojaBase(loja) { return /^Google Shopping/.test(loja || '') ? 'Google Shopping' : loja || ''; }
+  // tira de uma lista quem não é o assunto; se tiraria todos de uma loja, não vale para ela (a regra pode estar errada ali)
+  function filtrarAssunto(itens, A, titulo) {
+    const ok = [], fora = {}, ignoradas = [];
+    if (!A || !A.ativo) return { ok: (itens || []).slice(), fora, ignoradas };
+    const porLoja = {};
+    for (const it of itens || []) (porLoja[lojaBase(it.loja)] = porLoja[lojaBase(it.loja)] || []).push(it);
+    for (const [l, lista] of Object.entries(porLoja)) {
+      const passam = lista.filter((it) => ehDoAssunto(titulo(it), A));
+      if (!passam.length) { ok.push(...lista); if (lista.length) ignoradas.push(l); continue; }
+      ok.push(...passam);
+      if (passam.length < lista.length) fora[l] = lista.length - passam.length;
+    }
+    // mantém a ordem original
+    const s = new Set(ok);
+    return { ok: (itens || []).filter((it) => s.has(it)), fora, ignoradas };
+  }
+
   // pré-pontuação para escolher quais anúncios abrir (só com os dados da busca)
   // pesos: [nota, vendidos, preço]. Na Shopee usa os mesmos pesos do ranking, para abrir primeiro quem tende a ficar no topo
   // (quem não for aberto e tiver preço único ainda entra no ranking com os dados da busca).
@@ -1067,7 +1192,11 @@
     const obrigN = (obrigT || []).filter(Boolean);
     const vistos = new Set();
     const cand = [];
-    for (const it of itens) {
+    // 1.10.0: quem não é o produto buscado nem é aberto (se tiraria todos, a regra não vale aqui)
+    const AS = montarAssunto(busca, titulosDaBusca(itens));
+    const FA = filtrarAssunto(itens, AS, (it) => it.nome);
+    const usouAssunto = AS.ativo && !FA.ignoradas.length;
+    for (const it of FA.ok) {
       // mesmo anúncio duas vezes na busca (propaganda + resultado normal, com outro link): abre um só.
       // Título, preço e avaliações iguais; vendedores diferentes com o mesmo título quase sempre diferem nas avaliações.
       const gemeo = `${it.loja}|${semAcento(it.nome).replace(/\s+/g, ' ').trim()}|${it.preco}|${it.n_aval}`;
@@ -1096,10 +1225,12 @@
       const sPreco = c._dim === dimPrincipal && minPU ? Math.min(1, minPU / c._pu) : 0.3;
       c._pre = pN * sNota + pV * sVend + pP * sPreco;
     }
-    // só os que têm todas as palavras da busca; se forem menos de 3, completa com os mais parecidos
+    // só os que têm todas as palavras da busca; se forem menos de 3, completa com os mais parecidos.
+    // 1.10.0: quando a regra do assunto valeu, todos já são o produto (inclusive quem usa outro nome, como
+    // "Purificador" numa busca por "filtro"): a ordem é só pela pré-pontuação.
     const completos = cand.filter((c) => c._rel === 1);
-    const base = completos.length >= 3 ? completos : cand;
-    base.sort((a, b) => b._rel - a._rel || b._pre - a._pre);
+    const base = usouAssunto ? cand : completos.length >= 3 ? completos : cand;
+    base.sort((a, b) => (usouAssunto ? 0 : b._rel - a._rel) || b._pre - a._pre);
     // 60% das vagas pela pré-pontuação; o resto para os mais bem avaliados e vendidos que ficaram de fora
     // (o preço da busca engana: "a partir de", kits, títulos com várias quantidades)
     const nPre = Math.ceil(n * 0.6);
@@ -1689,12 +1820,12 @@
   // ofertas do Google que valem mostrar: tira as das lojas já varridas direto, as repetidas e as que não passam nos filtros.
   // Elas só entram como "possíveis joias" (preço da vitrine, frete e loja não conferidos).
   const RE_LOJA_DIRETA = { 'Mercado Livre': /mercado\s*livre/i, Shopee: /shopee/i, 'Magazine Luiza': /magalu|magazine\s*luiza/i, Amazon: /amazon/i };
-  function ofertasGoogle(itens, lojasVarridas, diretas, busca, elim) {
-    const termos = termosRelevantes(busca || '');
+  function ofertasGoogle(itens, lojasVarridas, diretas, busca, elim, A) {
+    A = A || montarAssunto(busca, titulosDaBusca(itens));
     const elimN = (elim || []).filter(Boolean);
     const chaveTP = (t, p) => semAcento(t).replace(/[^a-z0-9]+/g, ' ').trim() + '|' + Math.round(p * 100);
     const jaTem = new Set((diretas || []).filter((d) => d && d.preco > 0).map((d) => chaveTP(d.nome || d.titulo || '', d.preco)));
-    const descartes = { loja_varrida: 0, repetido: 0, filtro: 0 };
+    const descartes = { loja_varrida: 0, repetido: 0, filtro: 0, assunto: 0 };
     const ofertas = [], vistos = new Set();
     for (const g of itens || []) {
       if (!g || !(g.preco > 0) || !g.titulo) continue;
@@ -1704,7 +1835,8 @@
       if (jaTem.has(k) || vistos.has(g.chave)) { descartes.repetido++; continue; }
       vistos.add(g.chave);
       const tn = semAcento(g.titulo);
-      if ((termos.length && !termos.every((t) => tn.includes(t))) || elimN.some((t) => temTermoQueElimina(tn, t))) { descartes.filtro++; continue; }
+      if (!ehDoAssunto(g.titulo, A)) { descartes.assunto++; continue; }
+      if (elimN.some((t) => temTermoQueElimina(tn, t))) { descartes.filtro++; continue; }
       const loja = g.loja || 'loja não lida';
       ofertas.push({
         loja: 'Google Shopping · ' + loja, chave: g.chave, titulo: g.titulo, link: g.link, nota: null, n_aval: null, vendidos: null,
@@ -1758,7 +1890,7 @@
   /* NÚCLEO-FIM */
 
   if (typeof window === 'undefined' || typeof document === 'undefined') {
-    if (typeof module !== 'undefined') module.exports = { gerarXLSX, lerCSVTexto, zipArmazenado, crc32, fichaML, fichaDeJSON, fichaDeChaves, fichaDeDoc, juntarFicha, linkCurto, celulaLink, csvCampo, variacaoSoAcessorio, filtrosDoCfg, textoFiltros, ehDesafioAkamai, joiasGoogleBaratas, lerBuscaAmazon, lerProdutoAmazon, lerCartoesGoogle, lerBuscaMagaluDOM, lerBuscaMagaluTudo, linhasDeTexto, textoEl, precoBR, notaDeTexto, limparHTML, blocosLD, produtoLD, dadosNext, acharObjetos, itemMagaluDeObjeto, lerBuscaMagalu, cartaoMagaluDeLinhas, juntarRS, lerProdutoMagalu, montarVisitaMagalu, ehCaptchaAmazon, nAvalDeTexto, comprasNoMes, freteAmazon, montarVisitaAmazon, cartaoGoogleDeLinhas, ofertasGoogle, bloqueioDaResposta, amostraHTML, urlBuscaMagalu, urlBuscaAmazon, urlBuscaGoogle, NOME_LOJA, refRobusta, cenarioFreteML, alertasDaOferta, fatorConfianca, percentil, referenciaDePreco, assinaturaProduto, mesmoProduto, contemTermo, variacoesDoAnuncio, descontoTxt, lojaDaTarefa, posicaoAntesDaShopee, quasePassaram, candidatosNaoAbertos, joiasPossiveis, precoUnico, naoAbertosShopee, ritmoNormalizar, ritmoSituacao, ritmoDepois, termosRelevantes, lerVendidos, medidasDoTexto, medidaDaOferta, lerBuscaShopee, lerProdutoShopee, extrairValorJSON, lerEstadoML, lerPolycard, calcularRanking, gerarCSV, gerarResumo, escolherParaAbrir, mediaDasNotas, linkShopee };
+    if (typeof module !== 'undefined') module.exports = { montarAssunto, ehDoAssunto, filtrarAssunto, cabecaDoTitulo, gerarXLSX, lerCSVTexto, zipArmazenado, crc32, fichaML, fichaDeJSON, fichaDeChaves, fichaDeDoc, juntarFicha, linkCurto, celulaLink, csvCampo, variacaoSoAcessorio, filtrosDoCfg, textoFiltros, ehDesafioAkamai, joiasGoogleBaratas, lerBuscaAmazon, lerProdutoAmazon, lerCartoesGoogle, lerBuscaMagaluDOM, lerBuscaMagaluTudo, linhasDeTexto, textoEl, precoBR, notaDeTexto, limparHTML, blocosLD, produtoLD, dadosNext, acharObjetos, itemMagaluDeObjeto, lerBuscaMagalu, cartaoMagaluDeLinhas, juntarRS, lerProdutoMagalu, montarVisitaMagalu, ehCaptchaAmazon, nAvalDeTexto, comprasNoMes, freteAmazon, montarVisitaAmazon, cartaoGoogleDeLinhas, ofertasGoogle, bloqueioDaResposta, amostraHTML, urlBuscaMagalu, urlBuscaAmazon, urlBuscaGoogle, NOME_LOJA, refRobusta, cenarioFreteML, alertasDaOferta, fatorConfianca, percentil, referenciaDePreco, assinaturaProduto, mesmoProduto, contemTermo, variacoesDoAnuncio, descontoTxt, lojaDaTarefa, posicaoAntesDaShopee, quasePassaram, candidatosNaoAbertos, joiasPossiveis, precoUnico, naoAbertosShopee, ritmoNormalizar, ritmoSituacao, ritmoDepois, termosRelevantes, lerVendidos, medidasDoTexto, medidaDaOferta, lerBuscaShopee, lerProdutoShopee, extrairValorJSON, lerEstadoML, lerPolycard, calcularRanking, gerarCSV, gerarResumo, escolherParaAbrir, mediaDasNotas, linkShopee };
     return;
   }
 
@@ -3073,16 +3205,19 @@
     if (e.ativo) {
       e.ativo = false; e.parar = false; e.fim = new Date().toISOString();
       { const F = filtrosDoCfg(e.cfg); e.cfg.obrig = F.obrig; e.cfg.elim = F.elim; }
-      const naoAbertos = naoAbertosShopee(e.busca_shopee, e.visitados, e.cfg.busca, e.cfg.elim);
       const outrasBusca = (e.busca_magalu || []).concat(e.busca_amazon || []);
       const todosBusca = e.busca_shopee.concat(e.busca_ml, outrasBusca); // o Google fica fora: a nota dele é do produto, não da loja
+      // 1.10.0: o assunto da busca sai dos títulos de todas as lojas (o mesmo que calcularRanking monta)
+      const assunto = montarAssunto(e.cfg.busca, titulosDaBusca(todosBusca.length ? todosBusca : e.visitados));
+      const naoAbertos = naoAbertosShopee(e.busca_shopee, e.visitados, e.cfg.busca, e.cfg.elim, assunto);
       const res = calcularRanking(e.visitados.concat(naoAbertos), e.cfg, todosBusca);
       // possíveis joias: anúncios da busca que não foram abertos e que cairiam no top 10 pelo preço da busca
       const usadas = e.visitados.concat(naoAbertos).map((v) => v.chave);
-      const cands = candidatosNaoAbertos(e.busca_shopee, e.busca_ml, usadas, e.cfg.busca, e.cfg.elim, outrasBusca);
+      const cands = candidatosNaoAbertos(e.busca_shopee, e.busca_ml, usadas, e.cfg.busca, e.cfg.elim, outrasBusca, assunto);
       // Google Shopping: tira as ofertas das lojas que já foram varridas direto e as repetidas
       const varridas = [['Mercado Livre', e.busca_ml], ['Shopee', e.busca_shopee], ['Magazine Luiza', e.busca_magalu], ['Amazon', e.busca_amazon]].filter((x) => (x[1] || []).length).map((x) => x[0]);
-      const og = ofertasGoogle(e.busca_google || [], varridas, e.busca_ml.concat(e.busca_shopee, outrasBusca), e.cfg.busca, e.cfg.elim);
+      const og = ofertasGoogle(e.busca_google || [], varridas, e.busca_ml.concat(e.busca_shopee, outrasBusca), e.cfg.busca, e.cfg.elim, assunto);
+      if (og.descartes.assunto) res.foraAssunto['Google Shopping'] = og.descartes.assunto;
       res.joias = joiasPossiveis(e.visitados.concat(naoAbertos), cands.concat(og.ofertas), e.cfg, todosBusca, res.ordemGrupos[0]);
       res.joias = res.joias.concat(joiasGoogleBaratas(e.visitados.concat(naoAbertos), og.ofertas, e.cfg, todosBusca, res.ordemGrupos[0], res.joias)).sort((a, b) => a.posicao - b.posicao);
       res.obrig = e.cfg.obrig || [];
@@ -3112,6 +3247,7 @@
       if (ritmoNovo && !e.bloqueio_shopee && ritmoNovo.cota > (e.cota_inicio || 0)) avisos.push(`Busca sem recusa da Shopee: a cota subiu para ${ritmoNovo.cota} pedidos por hora e a pausa caiu para uns ${fmtNum(ritmoNovo.pausa)} s.`);
       const nNaoAbertos = res.todas.filter((o) => o.nao_aberto && o.posicao).length;
       if (nNaoAbertos) avisos.push(`${nNaoAbertos} anúncio(s) da Shopee entraram no ranking só com os dados da busca: preço único, mas descrição não lida. Eles estão marcados como "não aberto".`);
+      if ((res.assuntoIgnorado || []).length) avisos.push(`Em ${res.assuntoIgnorado.join(', ')}, nenhum anúncio parecia ser o produto buscado ("${e.cfg.busca}"). Para não sumir com a loja inteira, a regra não foi aplicada nela: confira se os anúncios dela são mesmo o produto.`);
       const nAces = res.eliminados.filter((o) => /^variação parece ser só o acessório/.test(o.motivo)).length;
       if (nAces) avisos.push(`${nAces} variação(ões) pareciam ser só o acessório (ex.: "Fonte", "Apenas fonte"), não o produto, e ficaram fora do ranking. Elas aparecem na planilha como "Eliminado".`);
       const nDescNC = top10Tmp(res).filter((o) => o.desc_nao_conferida).length;
@@ -3145,7 +3281,7 @@
       if (cepsAmz.some((c) => c !== cepAlvo)) avisos.push(`Frete da Amazon calculado para o CEP ${cepsAmz.map(fmtCep).join(', ')}, não para ${fmtCep(cepAlvo)}. Troque o endereço de entrega na Amazon do Firefox.`);
       if ((e.busca_google || []).length) {
         const d = og.descartes, nJ = res.joias.filter((o) => /^Google Shopping/.test(o.loja)).length;
-        avisos.push(`Google Shopping: ${e.busca_google.length} ofertas na vitrine; ${d.loja_varrida} eram de lojas que o robô já varreu, ${d.repetido} repetidas e ${d.filtro} fora dos filtros. ${nJ ? nJ + ' entrariam no top 10 ou custam menos por unidade que o nº 1 e estão em "Possíveis joias"' : 'Nenhuma das outras entraria no top 10 nem custa menos por unidade que o nº 1'} (preço da vitrine: o robô não abre essas lojas, confira o preço e o frete).`);
+        avisos.push(`Google Shopping: ${e.busca_google.length} ofertas na vitrine; ${d.loja_varrida} eram de lojas que o robô já varreu, ${d.repetido} repetidas, ${d.assunto} não eram o produto buscado e ${d.filtro} tinham termo que elimina. ${nJ ? nJ + ' entrariam no top 10 ou custam menos por unidade que o nº 1 e estão em "Possíveis joias"' : 'Nenhuma das outras entraria no top 10 nem custa menos por unidade que o nº 1'} (preço da vitrine: o robô não abre essas lojas, confira o preço e o frete).`);
       }
       const nOutras = [['Magalu', e.busca_magalu], ['Amazon', e.busca_amazon], ['Google Shopping', e.busca_google]].filter((x) => fts[{ Magalu: 'magalu', Amazon: 'amazon', 'Google Shopping': 'google' }[x[0]]]).map((x) => `${x[0]} ${(x[1] || []).length}`).join(', ');
       const notasFontes = [];
@@ -3157,7 +3293,7 @@
       e.resultado = {
         carimbo, csv: gerarCSV(res), resumo: gerarResumo(res, e.cfg, info), avisos,
         tabela: res.ordemGrupos.map((g) => ({ g, rot: { volume: 'R$ por 100 ml', massa: 'R$ por kg', comprimento: 'R$ por metro', unidade: 'R$ por unidade', item: 'R$ por item' }[g], itens: res.ranking[g].slice(0, 10).map((o) => ({ fi: o.frete_info || '', na: !!o.nao_aberto, pos: o.posicao, loja: o.loja, titulo: o.titulo, variacao: o.variacao, preco: o.preco, antes: o.preco_antes, estoque: o.estoque, total: o.total, frete: o.frete, pu: o.preco_unidade, medida: o.medida_texto, nota: o.nota_ajustada, notaReal: o.nota, n: o.n_aval, vend: o.vendidos, pontos: o.pontos, link: o.link, conf: o.confianca, al: alertasDaOferta(o, res), obs: o.obs || '', vars: variacoesDoAnuncio(res, o.chave, 40) })) })),
-        semMedida: res.semMedida.length, eliminados: res.eliminados.length,
+        semMedida: res.semMedida.length, eliminados: res.eliminados.length, foraAssunto: Object.values(res.foraAssunto || {}).reduce((s, n) => s + n, 0), linhasAssunto: linhasAssunto(res),
         joias: res.joias.map((o) => ({ pos: o.posicao, loja: o.loja, titulo: o.titulo, total: o.total, pu: o.preco_unidade, medida: o.medida_texto, nota: o.nota_ajustada, n: o.n_aval, vend: o.vendidos, motivo: o.candidato + (o.frete_info ? '; ' + o.frete_info : ''), link: o.link })),
         rotJoias: res.ordemGrupos[0] ? DIM_INFO[res.ordemGrupos[0]].rotulo : '',
         rotQuase: res.quase[0] ? DIM_INFO[res.quase[0].dim].rotulo : '',
@@ -3169,7 +3305,8 @@
     const r = e.resultado;
     if (!r) { box.innerHTML = '<p>A varredura não chegou ao fim.</p><a href="https://example.com/">Nova busca</a>'; return; }
     let html = `<h2 style="margin:4px 0">🤖 Resultado: "${esc(e.cfg.busca)}"</h2>
-      <p style="margin:4px 0">Shopee: ${e.busca_shopee.length} na busca · ML: ${e.busca_ml.length} na busca${(e.busca_magalu || []).length ? ` · Magalu: ${e.busca_magalu.length}` : ''}${(e.busca_amazon || []).length ? ` · Amazon: ${e.busca_amazon.length}` : ''}${(e.busca_google || []).length ? ` · Google Shopping: ${e.busca_google.length}` : ''} · ${e.visitados.length} anúncios abertos · ${r.semMedida} fora do ranking · ${r.eliminados} eliminados</p>`;
+      <p style="margin:4px 0">Shopee: ${e.busca_shopee.length} na busca · ML: ${e.busca_ml.length} na busca${(e.busca_magalu || []).length ? ` · Magalu: ${e.busca_magalu.length}` : ''}${(e.busca_amazon || []).length ? ` · Amazon: ${e.busca_amazon.length}` : ''}${(e.busca_google || []).length ? ` · Google Shopping: ${e.busca_google.length}` : ''} · ${e.visitados.length} anúncios abertos · ${r.semMedida} fora do ranking · ${r.eliminados} eliminados${r.foraAssunto ? ` · ${r.foraAssunto} não eram o produto buscado` : ''}</p>`;
+    if ((r.linhasAssunto || []).length) html += `<details style="margin:6px 0;font-size:14px"><summary>O que o robô entendeu como o produto buscado</summary>${r.linhasAssunto.map((l) => `<p style="margin:4px 0">${esc(l)}</p>`).join('')}</details>`;
     for (const a of r.avisos) html += `<p style="background:#fff3cd;padding:8px;border-radius:6px;margin:6px 0">⚠️ ${esc(a)}</p>`;
     if (e.falhas.length) html += `<details style="margin:6px 0"><summary>${e.falhas.length} falha(s) na varredura</summary><ul>${e.falhas.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>`;
     html += `<button id="rb_baixar" style="width:100%;margin:8px 0;padding:12px;font:bold 16px sans-serif;background:#0d47a1;color:#fff;border:0;border-radius:8px">Baixar de novo a planilha e o resumo</button>

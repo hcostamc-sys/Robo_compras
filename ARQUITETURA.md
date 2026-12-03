@@ -89,6 +89,13 @@ Consolidado dos handoffs 1.5.1 a 1.9.1 (28 a 30/11/2026). Histórico de versões
 - Anúncio não aberto ou com descrição e ficha vazias: os termos da descrição não são conferidos; fica com ⚠ "descrição não lida…" e há aviso no topo com a contagem no top 10.
 - Motivos na planilha: `tem "neon" no título`, `tem "usb" (na descrição/ficha)`, `falta no título: rgb`, `falta: 12v`.
 
+## 7a. Produto buscado (1.10.0, `montarAssunto`, `ehDoAssunto`, `filtrarAssunto`)
+- Cabeça do título = o que vem antes de "para", "pra", "p/", "compatível", "serve". Na busca, as palavras depois do "para" ("Suporte para TV") valem no título inteiro.
+- Nome do produto: a 1ª palavra da busca e as que abrem pelo menos 2 títulos da busca e (metade sem a 1ª palavra, ou 30% dos títulos em que aparecem com pelo menos 1 sem a 1ª palavra).
+- Com código de modelo na busca (letra + número, 4+ caracteres, aceita "DCB 205"/"DCB-205"): entra quem tem o código na cabeça ou todas as palavras e medidas da busca. Sem código: nome na cabeça e as outras palavras, faltando no máximo 1 quando são 3 ou mais; título que abre com o nome ganha +1 de folga, a não ser que a palavra que falta esteja depois do "para".
+- Quem sai não vai para "Eliminados" (`res.foraAssunto` por loja; Google em `descartes.assunto`). Loja em que todos sairiam fica sem a regra (`res.assuntoIgnorado`, aviso no topo).
+- Limitação: refil ou peça que repete as palavras da busca sem "para" ("Refil Filtro Purificador Água…") ainda passa; use "Eliminam no título" ou a parte 4.1.
+
 ## 8. Medida e quantidade (`medidaDaOferta`, `medidasDoTexto`)
 - A **variação manda**, o título completa, a descrição só entra para volume ou peso com valor único. Se o texto traz ml e g que não batem (lata de spray), usa o menor e marca "[pelo peso]".
 - **Quantidade:** `qtdExplicita` (a 1ª quantidade escrita, inclusive 1) e `qtdAmbigua` (o texto oferece várias quantidades: "1 ou 2 unidades", "1 e 2 un", "1/2/3 unidades", "kit 1, 2 ou 3"). Variação com quantidade escrita vale a dela. Variação só com número e título com várias quantidades: o número é a quantidade. Título com várias quantidades e variação sem nenhuma: fora do ranking ("quantidade ambígua").

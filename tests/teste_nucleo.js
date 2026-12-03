@@ -267,7 +267,7 @@ const gItens = [
   { titulo: 'Silicone Spray Lubrificante Mp10 300ml Mundial Prime', preco: 15.9, loja: 'Leroy Merlin', chave: 'G1', link: 'g1' }
 ];
 const ogG = R.ofertasGoogle(gItens, ['Mercado Livre', 'Shopee'], [{ nome: 'Kit 6 Silicone Spray Lubrificante Mp10 300ml', preco: 68 }], 'silicone spray', []);
-ok(ogG.ofertas.map((o) => o.chave).join() === 'G1,G3' && ogG.descartes.loja_varrida === 1 && ogG.descartes.repetido === 2 && ogG.descartes.filtro === 1, `Google: tira loja já varrida (ML), repetidas e fora da busca (${JSON.stringify(ogG.descartes)})`);
+ok(ogG.ofertas.map((o) => o.chave).join() === 'G1,G3' && ogG.descartes.loja_varrida === 1 && ogG.descartes.repetido === 2 && ogG.descartes.filtro === 0 && ogG.descartes.assunto === 1, `Google: tira loja já varrida (ML), repetidas e o que não é o produto (1.10.0) (${JSON.stringify(ogG.descartes)})`);
 ok(ogG.ofertas[0].loja === "Google Shopping · Leroy Merlin" && ogG.ofertas[0].nota === null && /somando várias lojas/.test(ogG.ofertas[0].candidato) && ogG.ofertas[0].frete_info === 'grátis pela vitrine do Google', 'Google: oferta marcada, sem nota de vendedor, nota do produto só no texto');
 // as ofertas do Google só aparecem como possíveis joias
 const baseG = [h('d1', 'Shopee', 'Silicone Spray Lubrificante Alfa 300ml', 25, 4.8, 200, 900), h('d2', 'Shopee', 'Silicone Spray Lubrificante Beta 300ml', 27, 4.7, 100, 500)];
@@ -495,6 +495,80 @@ ok(cand.length === 1 && cand[0].frete_info === 'frete não incluído' && cand[0]
   ok(/<c r="F2" s="3"><v>27\.50<\/v><\/c>/.test(sh), 'xlsx: preço vira número com 2 casas');
   ok(/\+ Fonte &amp; &quot;plus&quot;/.test(sh) && !/> \+ Fonte/.test(sh), 'xlsx: texto com & e aspas escapado, sem o espaço de proteção do CSV');
   ok(R.lerCSVTexto('a;"b;c"\r\n1;"x ""y"""\r\n').length === 2 && R.lerCSVTexto('a;"b;c"\r\n1;"x ""y"""\r\n')[1][1] === 'x "y"', 'leitor de CSV: aspas e ";" dentro do campo');
+}
+
+// 1.10.0 (parte 1.1): o anúncio é o produto buscado?
+{
+  // bateria com código de modelo
+  const A = R.montarAssunto('Bateria Dewalt 20v 5Ah DCB205-B3', []);
+  ok(A.codigos.length === 1 && A.codigos[0].c === 'dcb205' && A.medidas.map((x) => x.w).join() === '20v,5ah', 'assunto: código dcb205 e medidas 20v, 5ah (sem o "b3")');
+  const casos = [
+    ['Bateria Dewalt 20v 5ah Dcb205-b3 Original', true],
+    ['Bateria Dewalt DCB 205 20V Max', true],
+    ['Dewalt Dcb205 20v Max Xr 5.0ah', true],
+    ['Kit 2 Baterias Dewalt 20v 5ah DCB205', true],
+    ['Bateria Dewalt 20v 5ah Xr Íon de Lítio', true],
+    ['Bateria Dewalt 20v 2ah Dcb203', false],
+    ['Jogo De Chave Catraca Dewalt 1/4 37 Peças', false],
+    ['Carregador Dewalt Dcb115 Para Bateria Dcb205', false],
+    ['Bateria 20v 5ah Compatível Com Dewalt Dcb205', false],
+    ['Bateria 20v 5ah P/ Dewalt', false],
+    ['Bateria Makita 20v 5ah Bl1850', false]
+  ];
+  for (const [t, esp] of casos) ok(R.ehDoAssunto(t, A) === esp, `assunto bateria: "${t}" → ${esp ? 'entra' : 'fora'}`);
+
+  // filtro × purificador × bebedouro: nomes do mesmo produto, tirados dos títulos da busca
+  const tits = ['Purificador de Água Consul CPB33AF', 'Purificador de Água IBBL E-Due', 'Purificador Speciale IBBL 127V', 'Purificador Água Gelada Electrolux PE11B',
+    'Bebedouro de Água Gelada Coluna', 'Bebedouro Purificador Libell', 'Filtro De Água Purificador Bebedouro Fit', 'Refil Filtro Purificador IBBL',
+    'Mangueira Para Purificador Filtro Bebedouro', 'Vela Filtro de Barro'];
+  const B = R.montarAssunto('Filtro bebedouro purificador de água', tits);
+  ok(['filtro', 'bebedouro', 'purificador'].every((w) => B.nomes.includes(w)) && B.outras.map((x) => x.w).join() === 'agua', `assunto filtro: nomes ${B.nomes.join('/')}, outras ${B.outras.map((x) => x.w).join('/')}`);
+  const esperado = [true, true, true, true, true, true, true, false, false, false];
+  tits.forEach((t, i) => ok(R.ehDoAssunto(t, B) === esperado[i], `assunto filtro: "${t}" → ${esperado[i] ? 'entra' : 'fora'}`));
+
+  // títulos reais da busca Classe A (02/12/2026): o vendedor enche de "filtro", mas "purificador" abre a maioria
+  const reais = ['Purificador Lorenzetti Filtro Água Versatille Bebedouro', 'Purificador Bebedouro Água IBBL Natural C+3 Refil Filtro', 'Purificador Filtro Água Bebedouro Original Inmetro Com Refil',
+    'Purificador de água Prime Inox - todas as opções de Cor', 'Purificador bebedouro Filtro de Água Due com Compressor Branco 127v IBBL', 'Filtro Purificador Bebedouro Agua Gelada Consul Vermelho',
+    'Filtro Purificador Agua Gelada Consul Classe A Bebedouro 110V', 'Mangueira 1/4" 5mts Atóxica Água Potável para Purificador Filtro Bebedouro Geladeira'];
+  const Br = R.montarAssunto('Filtro bebedouro purificador de água', reais);
+  ok(Br.nomes.includes('purificador') && R.ehDoAssunto('Purificador de água Prime Inox - todas as opções de Cor', Br) && !R.ehDoAssunto(reais[7], Br), `assunto filtro (títulos reais): "Purificador de água Prime Inox" entra, mangueira fora (nomes ${Br.nomes.join('/')})`);
+
+  // busca com "para": o que vem depois vale no título inteiro
+  const C = R.montarAssunto('Suporte para TV', []);
+  ok(R.ehDoAssunto('Suporte Articulado Para Tv 32 a 75 Polegadas', C), 'assunto "Suporte para TV": suporte articulado para TV entra');
+  ok(!R.ehDoAssunto('Suporte De Parede Para Microondas', C), 'assunto "Suporte para TV": suporte de micro-ondas fora');
+  ok(!R.ehDoAssunto('Tv Box 4k Android', C), 'assunto "Suporte para TV": TV box fora');
+
+  // fita led: título que abre com o nome pode não ter 1 palavra
+  const D = R.montarAssunto('Fita led rgb 5m', ['Fita Led Rgb 5m', 'Fita Led 5m Branca']);
+  ok(R.ehDoAssunto('Fita Led 5050 Rgb 5 Metros', D) && !R.ehDoAssunto('Controle Remoto Rgb Para Fita Led', D), 'assunto fita: fita entra, controle para fita fora');
+
+  // ranking: quem não é o produto sai sem ir para "Eliminados" e é contado por loja
+  const anB = [
+    { loja: 'Mercado Livre', chave: 'B1', titulo: 'Bateria Dewalt 20v 5ah DCB205', link: 'https://m/b1', nota: 4.9, n_aval: 300, vendidos: 1000, frete: 0, descricao: '', variacoes: [{ nome: '', preco: 499, tem_estoque: true }] },
+    { loja: 'Mercado Livre', chave: 'B2', titulo: 'Bateria Dewalt DCB 205 Max 20v', link: 'https://m/b2', nota: 4.7, n_aval: 50, vendidos: 100, frete: 0, descricao: '', variacoes: [{ nome: '', preco: 520, tem_estoque: true }] },
+    { loja: 'Mercado Livre', chave: 'J1', titulo: 'Jogo De Chave Catraca Dewalt 37 Peças', link: 'https://m/j1', nota: 4.8, n_aval: 900, vendidos: 5000, frete: 0, descricao: '', variacoes: [{ nome: '', preco: 89, tem_estoque: true }] },
+    { loja: 'Shopee', chave: 'S9', titulo: 'Carregador Para Bateria Dewalt Dcb205', link: 'https://s/9', nota: 4.6, n_aval: 20, vendidos: 40, frete: 0, descricao: '', variacoes: [{ nome: '', preco: 120, tem_estoque: true }] }
+  ];
+  const rB = R.calcularRanking(anB, { busca: 'Bateria Dewalt 20v 5Ah DCB205-B3' }, []);
+  const chavesTodas = rB.todas.map((o) => o.chave).concat(rB.eliminados.map((o) => o.chave), rB.semMedida.map((o) => o.chave));
+  ok(!chavesTodas.includes('J1') && rB.foraAssunto['Mercado Livre'] === 1, 'ranking: jogo de catraca fora, sem ir para "Eliminados", contado no ML');
+  ok(rB.assuntoIgnorado.includes('Shopee') && chavesTodas.includes('S9'), 'ranking: a regra não vale na loja em que tiraria todos (Shopee) e ela é avisada');
+  const resumoB = R.gerarResumo(Object.assign(rB, { joias: [], quase: [] }), { busca: 'Bateria Dewalt 20v 5Ah DCB205-B3' }, { data: 'x', nBuscaShopee: 0, nBuscaML: 3, nVisitados: 4, avisos: [], falhas: [] });
+  ok(/Fora do assunto \(não são o produto buscado; não listados\): Mercado Livre 1\. Regra: nome do produto: bateria; código: DCB205/.test(resumoB) && /Regra do assunto não aplicada em: Shopee/.test(resumoB), 'resumo: linha "Fora do assunto" por loja e loja sem a regra');
+
+  // escolha de quem abrir: o purificador bem avaliado é aberto mesmo sem "filtro" e "bebedouro" no título
+  const itF = [];
+  for (let i = 0; i < 12; i++) itF.push({ nome: 'Filtro Bebedouro Purificador de Água Modelo ' + i, preco: 300 + i, nota: 4.0, n_aval: 3, vendidos: 2, chave: 'f' + i });
+  itF.push({ nome: 'Purificador de Água Consul CPB33AF', preco: 520, nota: 4.9, n_aval: 4000, vendidos: 10000, chave: 'consul' });
+  itF.push({ nome: 'Purificador de Água IBBL E-Due', preco: 600, nota: 4.8, n_aval: 2000, vendidos: 5000, chave: 'ibbl' });
+  itF.push({ nome: 'Mangueira Para Purificador Filtro Bebedouro', preco: 15, nota: 4.9, n_aval: 3000, vendidos: 9000, chave: 'mang' });
+  const abrirF = R.escolherParaAbrir(itF, 5, [], 4.5, 'Filtro bebedouro purificador de água');
+  ok(abrirF.some((x) => x.chave === 'consul') && !abrirF.some((x) => x.chave === 'mang'), 'escolherParaAbrir: abre o purificador Consul e não abre a mangueira');
+
+  // Google: oferta fora do assunto é contada à parte
+  const og = R.ofertasGoogle([{ titulo: 'Bateria Dewalt 20v 5ah DCB205', preco: 450, loja: 'Leroy Merlin', chave: 'g1' }, { titulo: 'Jogo Catraca Dewalt', preco: 90, loja: 'Leroy Merlin', chave: 'g2' }], [], [], 'Bateria Dewalt 20v 5Ah DCB205-B3', []);
+  ok(og.ofertas.length === 1 && og.descartes.assunto === 1, 'Google: a catraca sai como "não era o produto buscado"');
 }
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTUDO OK');

@@ -22,6 +22,8 @@ Userscript do Violentmonkey no Firefox do celular (Android). Busca no Mercado Li
 - Não altere `@name` nem `@namespace` do cabeçalho: o Violentmonkey perderia a configuração salva. As linhas `@updateURL` e `@downloadURL` ficam como estão.
 - A branch main é o que o celular baixa (atualização automática). Trabalhe em branch separada e só leve para a main quando eu disser "pode subir". Antes de pedir, rode os testes e diga o resultado real.
 - Antes de entregar, rode `node tests/teste_nucleo.js ./robo-compras.user.js` e os testes de Node. Mexeu na parte do navegador: rode também os de Playwright. Se algum não puder rodar no ambiente, diga qual e por quê.
+- Rode os testes mostrando só as falhas e o resultado final (filtre por `FALHOU`, `TUDO OK` e erros), para gastar menos.
+- Antes de finalizar, faça uma checagem do trabalho: releia o diff (`git diff`) procurando erros (sintaxe, nome trocado, caso esquecido, chamada sem o parâmetro novo, texto sem acento) e corrija o que achar antes de entregar. Releia só o diff, não o arquivo inteiro.
 - Os testes usam páginas montadas. Nunca diga que algo funciona numa loja real sem eu ter testado no celular: marque [não confirmado].
 - Evidência real vem dos arquivos que eu mando (resumo, csv, diagnóstico). Amostra de anúncio real vai em `tests/dados/`.
 - Chave de API (se existir): só digitada no formulário e guardada com `GM_setValue`. Nunca no repositório e nunca no CSV, no resumo, no diagnóstico, no rastro nem em log.

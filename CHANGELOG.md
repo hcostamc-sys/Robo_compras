@@ -2,6 +2,12 @@
 
 Uma entrada por versão, da mais nova para a mais antiga. Detalhes das regras atuais: ARQUITETURA.md. Não é preciso ler este arquivo para trabalhar no código.
 
+## 1.10.0 (03/12/2026) — parte 1.1 do MELHORIAS
+- Novo filtro "é o produto buscado?" (`montarAssunto`, `ehDoAssunto`): o título precisa ter o nome do produto antes de "para/p/pra/compatível/serve", e o código de modelo da busca ou as outras palavras. Nomes do mesmo produto (filtro ≈ purificador) saem dos próprios títulos da busca, sem lista fixa.
+- Vale no ranking, na escolha de quem abrir, nos não abertos da Shopee, nas joias e no Google. Quem sai não vai para "Eliminados"; o resumo e a tela mostram a contagem por loja e a regra usada. Se tiraria todos de uma loja, não vale nela (aviso).
+- Escolha de quem abrir: com a regra valendo, a ordem é só pela pré-pontuação (antes, quem tinha todas as palavras da busca vinha primeiro).
+- [não confirmado] em loja real: conferido só com testes e com os títulos das planilhas reais de 30/11 e 02/12.
+
 ## 1.9.1 (30/11/2026)
 - Corrige lista de medidas separada por espaço ("KIT 5 10 20 metros"), que gerava aviso de "divergente" e 100 m no lugar de 20 m.
 - Planilha `.xlsx` com hiperlinks reais, gerada no próprio script (o app Excel do Android não abriu o HIPERLINK do CSV). O `.csv` continua igual.
