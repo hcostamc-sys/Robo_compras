@@ -23,7 +23,7 @@ Atualizado em 03/12/2026. Substitui todos os handoffs anteriores (1.5.1 a 1.9.1 
 - Instalação para a atualização automática: uma vez, pelo Firefox do celular, em `https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js`, conferindo que substitui o script antigo, sem duplicar.
 
 ## Próximos passos
-0. Plano "funil com garantia" **aprovado** (03/12/2026); `MELHORIAS.md` reescrito. Próxima parte: **F1.1** (camada de IA), uma parte por sessão.
-1. Branch: estes documentos estão na `plano-funil`, não na `main`. Enquanto não forem para a main, criar a branch de cada parte a partir da última ainda fora dela (a primeira, a partir da `plano-funil`).
+0. Plano "funil com garantia" aprovado e depois mudado (03/12/2026): **IA só pela ponte manual** (usuário leva ao app do Gemini, Hydrogen médio ou alto), sem chave nem API de IA. Próxima parte: **F1.1** (ponte e ficha do pedido), sessão nova com Opus 5.5 no alto (recomendação aceita para a ponte e o que mexe no ranking).
+1. Branch: estes documentos estão na `plano-ponte` (local, sobre a `plano-funil`), não na `main`. Enquanto não forem para a main, criar a branch de cada parte a partir da última ainda fora dela (a F1.1, a partir da `plano-ponte`).
 2. Usuário, quando puder: busca da mamadeira "SCY903-02" com o modo amostra ligado (testa a 1.11.0; amostras para F4 e F6) e depois a do purificador "Classe A" (serve à A2); mandar resumo, csv e diagnóstico. Amostras vão para `tests/dados/`.
-3. Usuário, quando puder: chave do Gemini em projeto sem cobrança (F1.1); cadastro de afiliado da Shopee (F5.1) e app de desenvolvedor do ML (F5.2).
+3. Usuário, quando puder: cadastro de afiliado da Shopee (F5.1) e app de desenvolvedor do ML (F5.2). A chave do Gemini não é mais necessária.

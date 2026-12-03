@@ -2,6 +2,8 @@
 
 Escrito em 03/12/2026, no fim de uma sessão longa de discussão (sem código alterado). Versão do script: 1.12.0 (igual na `main`). Este arquivo complementa o `HANDOFF.md` (estado curto) e o `MELHORIAS.md` (lista de itens). **O usuário aprovou o plano em 03/12/2026** e o `MELHORIAS.md` foi reescrito com ele; as partes e as regras da IA que valem são as de lá (seção 7).
 
+**Atenção:** a seção 10 mudou a IA para só a ponte manual. Onde as seções 4 a 9 falam em API de IA, chave de IA, Flash Lite ou cota de pedidos, vale a seção 10.
+
 Pasta certa do projeto: `C:\Users\hcost\OneDrive\Documentos\Claude\Buyer_2\Robo_compras`. A pasta `Buyer\Robo_compras` é uma cópia antiga (1.9.1): não usar.
 
 ## 1. Como a conversa chegou aqui (resumo fiel)
@@ -87,6 +89,13 @@ Regra do CLAUDE.md que vale para todas as chaves: digitadas só no formulário, 
 ## 9. Como começar a próxima sessão
 - Pasta: `Buyer_2\Robo_compras`.
 - Pedir: "Faça a parte F1.1 da MELHORIAS.md". Branch: ver o `HANDOFF.md`.
+
+## 10. Decisão de 03/12/2026 (depois da seção 7): só a ponte manual
+1. O usuário decidiu: "só a ponte". A única IA é o Gemini 4 Hydrogen usado por ele no app do Gemini, no nível médio ou alto. Sem chave, sem API de IA, sem Flash Lite. A antiga F1.1 (camada de API) não foi implementada; o `MELHORIAS.md` foi reescrito.
+2. Continua o funil das seções 2 a 5. Muda quem faz a IA: etapa 1 (ficha) e etapa 5 (juíza) vão pela ponte, 2 idas por busca; etapa 3 (triagem) fica só com as regras, orientadas pela ficha.
+3. Perda aceita: sem IA durante a varredura, um anúncio barato com título ruim depende das regras e da regra de parada para ser aberto; o que não for aberto aparece em "mais baratos não confirmados".
+4. As chaves das lojas (F5.1 Shopee, F5.2 Mercado Livre) não são chaves de IA e continuam no plano.
+5. A conferência da API feita no mesmo dia (modelos `gemini-4-hydrogen` e `gemini-3.1-flash-lite`, Interactions API) fica sem uso.
 
 ## Fontes
 - GitHub: github.com/LXSCA7/gorimpo · github.com/skymagi-d/marketplace-scraping · github.com/GabrielZuany/PriceComparator · github.com/gregojoao/shopee-affiliate (endpoint BR da Shopee)
