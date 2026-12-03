@@ -5,11 +5,12 @@ Atualizado em 03/12/2026. Substitui todos os handoffs anteriores (1.5.1 a 1.9.1 
 ## Situação
 - Versão na main: 1.10.0 (parte 1.1: tira do ranking quem não é o produto buscado).
 - Teste real da 1.10.0 em 03/12/2026, busca "kit 2 mamadeira petala avent Philips 260ml" com obrigatório na descrição "SCY903-02": a varredura foi até o fim, mas anúncios mais baratos ficaram de fora. A análise virou os itens 11 a 15 do `MELHORIAS.md` (evidência em `tests/dados/*_20261203_1326_mamadeira_scy903.*`).
-- Documentos (CLAUDE.md, MELHORIAS.md, CHANGELOG.md, HANDOFF.md) reorganizados na branch `registro-problemas-mamadeira`, sem mudar o script. Levar para a main quando o usuário disser "pode subir".
+- Versão 1.11.0 (parte 2.1: comparador de formatos dos termos) na branch `parte-2.1`, ainda não na main. Levar para a main quando o usuário disser "pode subir".
 - Os testes usam páginas montadas, não as reais.
 
 ## Aguardando teste no celular
 - Aguardando teste no celular: item 6 (atualização automática pelo endereço raw).
+- Aguardando teste no celular: itens 11, 8c e 5 (trecho de formatos), versão 1.11.0.
 
 ## Pendências e pontos não confirmados
 - [não confirmado] `.xlsx` no app Excel do Android. Se acusar arquivo corrompido ou o link não abrir: pedir print da mensagem; conferir o ZIP sem compressão e o `[Content_Types].xml`.
@@ -22,5 +23,5 @@ Atualizado em 03/12/2026. Substitui todos os handoffs anteriores (1.5.1 a 1.9.1 
 - Instalação para a atualização automática: uma vez, pelo Firefox do celular, em `https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js`, conferindo que substitui o script antigo, sem duplicar.
 
 ## Próximos passos
-1. Parte 2.1 do `MELHORIAS.md` (comparador de formatos: "SCY903-02" = "SCY903/02", `Classe "A"`), partindo da branch `registro-problemas-mamadeira` ou da main depois de subir os documentos.
+1. Subir a 1.11.0 para a main quando o usuário disser "pode subir"; repetir no celular a busca da mamadeira com "SCY903-02" e a do purificador com "Classe A".
 2. Depois, pela ordem sugerida no `MELHORIAS.md`: 5.1 → 1.2 → 1.3 → resto.

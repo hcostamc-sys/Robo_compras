@@ -146,6 +146,34 @@ ok(R.contemTermo('silicone lubrificantes', 'lubrificante'), 'termo: plural acha'
 ok(!R.contemTermo('silicone produto bom', 'pro', true) && R.contemTermo('silicone produto bom', 'pro*', true), 'termo que elimina: "pro" não acha "produto"; "pro*" acha');
 ok(R.contemTermo('fita rgbw 5m', 'rgb') && !R.contemTermo('fita rgbw 5m', 'rgb', true) && R.contemTermo('fita rgbw 5m', 'rgb*', true) && R.contemTermo('luvas usadas e usados', 'usado', true), 'termo que elimina: "rgb" não acha "rgbw", "rgb*" acha; "usado" acha "usados"');
 ok(R.contemTermo('fonte 12 v bivolt', '12v') && !R.contemTermo('motor 124v', '24v'), 'termo: "12 v" = "12v"; "24v" não acha "124v"');
+// 12a) 2.1: comparador de formatos (títulos reais da planilha de 03/12/2026 e prints do usuário, mais outros produtos)
+{
+  const C = (texto, termo, inteira) => R.contemTermo(texto, termo, inteira);
+  // código de modelo (mamadeira, item 11)
+  ok(C('Kit 2 Mamadeiras Petala 260ML Philips AVENT SCY903/02', 'SCY903-02'), 'código: "SCY903-02" acha "SCY903/02" (título real da Magalu)');
+  ok(['scy 903 02', 'SCY903 02', 'scy90302', 'SCY 903-02', 'Philips Avent (SCY903/02)', 'modelo: scy903.02'].every((t) => C('Mamadeira ' + t + ' 260ml', 'SCY903-02')), 'código: espaço, hífen, barra, ponto, parênteses ou nada entre as partes');
+  ok(!C('Mamadeira Pétala 3.0 260ml Scy903/01 Philips Avent', 'SCY903-02') && !C('Philips Avent (SCY903/021)', 'SCY903-02') && !C('Kit SCY903-021', 'SCY903/02'), 'código: não acha SCY903/01 nem SCY903-021');
+  ok(C('Bateria Dewalt 20V 5Ah DCB205-B3', 'dcb205') && C('Bateria DCB 205 B3 Dewalt', 'DCB205-B3') && !C('Bateria DCB2050', 'DCB205'), 'código: bateria DCB205-B3 (outro produto)');
+  // classe com aspas (purificador, item 8c)
+  ok(['Filtragem Classe "A"', 'Filtragem Classe A (INMETRO)', 'certificação do Inmetro Classe A', 'Possui filtragem classe A.', 'Classe-A', 'Classe: A', 'classe “A” de eficiência'].every((t) => C('purificador de agua ' + t, 'Classe A')), 'Classe A acha Classe "A", Classe-A, Classe: A, aspas curvas');
+  ok(!C('purificador classe alta qualidade', 'Classe A') && !C('primeira classe. A garantia é de 1 ano', 'Classe A') && !C('filtro classe AA', 'Classe A'), 'Classe A não acha "classe alta", "classe. A garantia" (fim de frase) nem "classe AA"');
+  // medidas e unidades (fita LED, item 5)
+  ok(['Fita LED 5m', 'Fita LED 5 m', 'Fita LED 5 metros', 'Fita LED 5mts', 'Fita LED 5 Metro'].every((t) => C(t, '5m')) && C('fita led 5m', '5 metros'), 'medida: 5m = 5 m = 5 metros = 5mts');
+  ok(!C('Fita LED 5mm largura', '5m') && !C('Fita LED 1.5m', '5m') && !C('Fita LED 1,5 m', '5m') && !C('Fita 15m', '5m'), 'medida: "5m" não acha 5mm, 1.5m, 1,5 m nem 15m');
+  ok(C('cabo 1.5 m', '1,5m') && C('cabo 1,5 metros', '1,5m') && !C('cabo 15m', '1,5m'), 'medida: decimal 1,5m = 1.5 m; não acha 15m');
+  ok(['Fita LED 5/8/10 m', 'Fita LED 5|8|10m', 'Fita LED 5, 8, 10 metros', 'Fita LED 5,8,10m', 'Fita LED 5 / 8 / 10 mts', 'Fita LED 5 e 8 m', 'Fita LED 5m/8m/10m'].every((t) => C(t, '8m')), 'lista: 8m acha 5/8/10 m, 5|8|10m, 5, 8, 10 metros, 5,8,10m, 5 e 8 m');
+  ok(!C('Fita LED 5/10/15 m', '8m') && !C('Fita LED 5,8m', '8m'), 'lista: 8m não acha 5/10/15 m nem "5,8m" (decimal)');
+  ok(C('Purificador Speciale IBBL 127V', '127 v') && C('Ventilador 127/220V', '127v') && C('Ventilador 110 volts', '110v') && !C('Ventilador 1127v', '127v'), 'voltagem: 127 V, lista 127/220V, 110 volts');
+  ok(C('Fonte 12VDC 5A', '12v') && C('Fonte 12 V DC', '12v') && C('Fonte 12 vcc', '12vdc') === false && C('Fonte 12VDC', '12v dc') && !C('Fonte 12V', '12a'), 'voltagem: "12v" acha 12VDC; unidades diferentes não se misturam');
+  ok(C('Panela 2 litros', '2l') && C('Shampoo 300 mililitros', '300ml') && C('Arroz 5 quilos', '5kg') && C('Café 500 gr', '500g') && C('TV 50 polegadas', '50pol') && C('Lâmpada 9 watts', '9w'), 'unidades por extenso: litros, mililitros, quilos, gr, polegadas, watts');
+  ok(C('Registro esfera 1/2 pol', '1/2 pol') && C('Registro 1/2 polegada', '1/2"pol') && !C('TV 12 pol', '1/2 pol') && !C('Registro 1/2 pol', '2pol') && C('Ventilador 127 / 220 v', '127/220v') && !C('Ventilador 127220v', '127/220v'), 'termo só de números: "1/2 pol" não acha 12 pol; fração não vira lista; "127/220v" precisa de separador');
+  // termos que eliminam continuam iguais, agora também com formatos
+  ok(C('Fita LED 5 metros neon', '5m', true) && C('Ventilador 127/220V', '220v', true) && !C('Fita 5mm', '5m', true) && C('item usado', 'usado', true), 'termo que elimina: 5 metros, lista 127/220V; não acha 5mm');
+  ok(C('Classe Alta', 'classe a*') && C('purificador SCY903-021', 'SCY903-02*'), 'com * no fim continua valendo qualquer continuação');
+  // no ranking: o anúncio da Magalu do item 11 volta
+  const r21 = R.calcularRanking([h('a', 'Magazine Luiza', 'Kit 2 Mamadeiras Petala 260ML Philips AVENT SCY903/02', 157.41, 5, 10, 50), h('b', 'Magazine Luiza', 'Kit 2 Mamadeiras Petala 260ML Philips AVENT SCY903/01', 150, 5, 10, 50)], { busca: 'kit 2 mamadeira petala avent philips 260ml', obrigT: [], elimT: [], obrigD: ['SCY903-02'], elimD: [] }, []);
+  ok(r21.todas.length === 1 && /SCY903\/02/.test(r21.todas[0].titulo), 'ranking: obrigatório "SCY903-02" mantém o SCY903/02 e tira o SCY903/01');
+}
 const re12 = R.calcularRanking([h('p', 'Shopee', 'Silicone Spray Produto Automotivo 300ml', 20, 4.8, 50, 100)], { obrig: [], elim: ['pro'] }, []);
 ok(re12.todas.length === 1, 'termo que elimina "pro" não derruba "Produto"');
 

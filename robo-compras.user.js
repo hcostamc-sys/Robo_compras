@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Robô de Compras
 // @namespace    heric.robo.compras
-// @version      1.10.0
+// @version      1.11.0
 // @updateURL    https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js
 // @downloadURL  https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js
 // @description  Busca no Mercado Livre, na Magazine Luiza, na Amazon, no Google Shopping e, por último, na Shopee; abre os melhores anúncios, calcula o custo-benefício e baixa a planilha e o resumo.
@@ -39,7 +39,7 @@
 
   /* NÚCLEO-INÍCIO — funções puras (sem página), testáveis fora do navegador */
 
-  const VERSAO = '1.10.0';
+  const VERSAO = '1.11.0';
   const CEP_ALVO = '13053244';
   const BAYES_M = 20;            // "avaliações fictícias" na média da busca (nota ajustada)
   const PESO_PRECO = 0.60;       // peso do preço por unidade na pontuação
@@ -574,19 +574,103 @@
   }
 
   // ---------- filtros, notas e ranking
-  // "12 v" e "12v" valem o mesmo; espaços repetidos viram um
-  function normTermo(s) { return semAcento(s).replace(/(\d)\s+(?=[a-z])/g, '$1').replace(/\s+/g, ' ').trim(); }
+  // 2.1: comparador de formatos. Vale para os quatro campos de termos, no título, na descrição e na ficha.
+  // Unidade escrita por extenso logo depois de um número vira a forma curta: "5 metros" = "5m", "12 volts" = "12v".
+  // "12vdc"/"12 VCA" viram "12v dc"/"12v ca" (o "12v" fica inteiro e acha os dois).
+  const UN_ESCRITA = [
+    [/^(?:metros?|mts?)$/, 'm'], [/^(?:centimetros?|cms)$/, 'cm'], [/^(?:milimetros?|mms)$/, 'mm'], [/^(?:quilometros?|kms)$/, 'km'],
+    [/^(?:litros?|lts?)$/, 'l'], [/^(?:mililitros?|mls)$/, 'ml'], [/^(?:quilos?|kilos?|quilogramas?|kilogramas?|kgs)$/, 'kg'],
+    [/^(?:gramas?|grs?)$/, 'g'], [/^(?:miligramas?|mgs)$/, 'mg'], [/^(?:volts?|vts)$/, 'v'], [/^watts?$/, 'w'],
+    [/^(?:amperes?|amps?)$/, 'a'], [/^(?:polegadas?|pol)$/, 'pol']
+  ];
+  const RE_UN_ESCRITA = /(\d)\s*(metros?|mts?|centimetros?|cms|milimetros?|mms|quilometros?|kms|litros?|lts?|mililitros?|mls|quilos?|kilos?|quilogramas?|kilogramas?|kgs|gramas?|grs?|miligramas?|mgs|volts?|vts|watts?|amperes?|amps?|polegadas?|pol)(?![a-z0-9])/g;
+  function unidadesCurtas(s) {
+    return s.replace(RE_UN_ESCRITA, (x, d, u) => d + UN_ESCRITA.find((p) => p[0].test(u))[1])
+      .replace(/(\d)\s*v(dc|cc|ac|ca)(?![a-z0-9])/g, '$1v $2');
+  }
+  // termo: sem acento, minúsculo, unidade curta
+  function normTermo(s) { return unidadesCurtas(semAcento(s)).replace(/\s+/g, ' ').trim(); }
+  // Lista de números com uma unidade no fim: "5/8/10 m", "5|8|10m", "5, 8, 10 metros", "5 e 10 m", "127/220v".
+  // O texto ganha no fim cada número com a unidade ("5m 8m 10m"), para o termo "8m" achar. "1,5m" (uma vírgula,
+  // sem espaço) é decimal, não lista; "5,8,10m" (duas vírgulas ou mais) é lista.
+  const RE_LISTA_UN = /(?<![a-z0-9.,])(\d+(?:[.,]\d+)*(?:(?:\s*[\/|;]\s*|\s*,\s+|\s+(?:ou|e|a)\s+)\d+(?:[.,]\d+)*)*)\s*([a-z]{1,4})(?![a-z0-9])/g;
+  function expandirListas(s) {
+    const extra = [];
+    s.replace(RE_LISTA_UN, (x, lista, un) => {
+      if (/^(?:e|ou|a|de|com|x|c)$/.test(un)) return x;
+      const nums = [];
+      for (const p of lista.split(/\s*[\/|;]\s*|\s*,\s+|\s+(?:ou|e|a)\s+/)) {
+        if (/^\d+(?:,\d+){2,}$/.test(p)) nums.push(...p.split(','));
+        else nums.push(p);
+      }
+      // "1/2 pol", "3/4 pol": fração de polegada, não lista
+      if (un === 'pol' && nums.length === 2 && /\//.test(lista) && +nums[0] < +nums[1]) return x;
+      if (nums.length > 1) for (const n of nums) extra.push(n + un);
+      return x;
+    });
+    return extra.length ? s + ' ' + extra.join(' ') : s;
+  }
+  const cacheTexto = new Map();
+  function normTexto(s) {
+    s = String(s == null ? '' : s);
+    let r = cacheTexto.get(s);
+    if (r == null) {
+      r = expandirListas(normTermo(s));
+      if (cacheTexto.size > 300) cacheTexto.clear();
+      cacheTexto.set(s, r);
+    }
+    return r;
+  }
+  // Entre os pedaços do termo (letras e números: "SCY903-02" = scy · 903 · 02) o anúncio pode ter nada, espaço, hífen,
+  // barra, aspas, parênteses ou dois-pontos: "SCY903/02", "SCY 903 02", "scy90302", 'Classe "A"', "Classe-A".
+  // Ponto seguido de espaço (fim de frase) não conta. Vírgula ou ponto entre números no termo é decimal: "1,5m" = "1.5 m".
+  const SEP_TERMO = '(?:[\\s"\'`´“”‘’«»()\\[\\]{}_/\\\\:|–—-]|\\.(?!\\s))*';
+  const cacheTermo = new Map();
+  function reDoTermo(termo, inteira) {
+    const chave = (inteira ? '1' : '0') + termo;
+    if (cacheTermo.has(chave)) return cacheTermo.get(chave);
+    let t = normTermo(termo);
+    const comeco = /\*$/.test(t);
+    t = t.replace(/\*+$/, '').trim();
+    const pecas = t.match(/[a-z]+|\d+|[^a-z0-9]+/g) || [];
+    while (pecas.length && /^[^a-z0-9]/.test(pecas[0])) pecas.shift();
+    while (pecas.length && /^[^a-z0-9]/.test(pecas[pecas.length - 1])) pecas.pop();
+    let re = null;
+    if (pecas.length) {
+      // termo que começa com número ("1/2 pol", "127/220v"): entre dois números tem que haver separador, senão
+      // "1/2 pol" acharia "12pol"; código que começa com letra ("SCY903-02") aceita os números colados ("scy90302")
+      const soNumero = /^\d/.test(pecas[0]);
+      let corpo = '';
+      for (let i = 0; i < pecas.length; i++) {
+        const p = pecas[i];
+        if (/^[a-z0-9]/.test(p)) { corpo += (i && /^[a-z0-9]/.test(pecas[i - 1]) ? SEP_TERMO : '') + p; continue; }
+        const entreNumeros = /^\d/.test(pecas[i - 1]) && /^\d/.test(pecas[i + 1] || '');
+        if (entreNumeros && /^[.,]$/.test(p)) corpo += '[.,]';
+        else corpo += entreNumeros && soNumero ? SEP_TERMO.replace(/\*$/, '+') : SEP_TERMO;
+      }
+      const ult = pecas[pecas.length - 1];
+      // fim: termo que elimina = palavra inteira (com plural); obrigatório que termina em número não pode ser seguido de
+      // outro número ("SCY903-02" não acha "SCY903-021"); obrigatório que termina em uma letra só não pode ser seguido
+      // de letra ("5m" não acha "5mm"; "Classe A" não acha "Classe Alta"). Com * no fim, vale qualquer continuação.
+      let fim = '';
+      if (comeco) fim = '';
+      else if (inteira) fim = '(?:s|es)?(?![a-z0-9])';
+      else if (/^\d+$/.test(ult)) fim = '(?![0-9])';
+      else if (ult.length === 1) fim = '(?![a-z0-9])';
+      // começo: início de palavra; número não pode vir depois de "1." ou "1," ("5m" não acha "1.5m") nem de "1/"
+      // ("2pol" não acha a fração "1/2 pol"; numa lista, "220v" acha "127/220v" pela leitura de listas)
+      re = new RegExp('(?<![a-z0-9])(?<![0-9][.,])' + (soNumero ? '(?<![0-9]\\s?\\/\\s?)' : '') + corpo + fim);
+    }
+    if (cacheTermo.size > 300) cacheTermo.clear();
+    cacheTermo.set(chave, re);
+    return re;
+  }
   // o termo tem que começar no início de uma palavra: "lubrificante" acha "lubrificantes" e "24v" não acha "124v".
   // inteira = true (termos que eliminam): palavra inteira, aceitando plural ("usado" acha "usados", "pro" não acha
   // "produto", "rgb" não acha "rgbw"). Com * no fim ("rgb*"), vale qualquer palavra que comece assim.
   function contemTermo(textoNorm, termo, inteira) {
-    let t = normTermo(termo);
-    const comeco = /\*$/.test(t);
-    t = t.replace(/\*+$/, '').trim();
-    if (!t) return false;
-    const fim = inteira && !comeco ? '(?:s|es)?(?![a-z0-9])' : '';
-    const re = new RegExp('(?:^|[^a-z0-9])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + fim);
-    return re.test(normTermo(textoNorm));
+    const re = reDoTermo(String(termo == null ? '' : termo), inteira);
+    return re ? re.test(normTexto(textoNorm)) : false;
   }
   function temTermoQueElimina(textoNorm, termo) { return contemTermo(textoNorm, termo, true); }
 
@@ -823,7 +907,10 @@
   // o que sobra do título para identificar o produto: sem as palavras da busca, sem números, medidas e quantidades
   function assinaturaProduto(titulo, busca) {
     const daBusca = new Set(termosRelevantes(busca || ''));
-    const t = semAcento(titulo).replace(/(\d)\s+(?=(?:ml|l|g|kg|m|cm|mm|un|x)\b)/g, '$1');
+    // 2.1: código de modelo com barra, hífen ou ponto fica inteiro ("SCY903/01" = "scy90301"): senão o "01" sumia como
+    // número solto e SCY903/01 parecia o mesmo produto que SCY903/02
+    const t = semAcento(titulo).replace(/(\d)\s+(?=(?:ml|l|g|kg|m|cm|mm|un|x)\b)/g, '$1')
+      .replace(/(?<![a-z0-9])([a-z]+\d+(?:[\/.-]\d+)+)(?![a-z0-9])/g, (c) => c.replace(/[\/.-]/g, ''));
     const tokens = new Set();
     for (const w of t.split(/[^a-z0-9]+/)) {
       if (!w || w.length < 2 || daBusca.has(w) || PALAVRAS_VAZIAS.has(w) || PALAVRAS_GENERICAS.has(w)) continue;
