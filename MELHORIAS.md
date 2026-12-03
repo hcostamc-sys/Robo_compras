@@ -25,10 +25,23 @@ O robô precisa entender, de forma inteligente, o que cada anúncio realmente é
 - **Item 6:** feito na reorganização de 02/12/2026 (`@updateURL` e `@downloadURL`). Funcionamento no Violentmonkey do Android [não confirmado] até o teste no celular.
 - **Item 7:** junta com o item 2. Hoje não há uma etapa de "este anúncio é o produto buscado?" por loja; os anúncios fora do assunto aparecem no ranking ou em "Eliminados".
 
-## Ordem sugerida
-1. Itens 2 e 7 juntos: decidir se cada anúncio é o produto buscado, por loja, e a unidade certa de comparação.
-2. Itens 5 e 3 juntos: um comparador de termos que entenda formatos e equivalências, usado em todos os campos e no novo campo de variação.
-3. Item 1: preferência (custo-benefício × menor preço), duas abas na planilha e o painel de resultado reorganizado.
-4. Item 4: botão de limpar.
+## Plano em partes (uma parte por sessão, no tamanho do plano Pro)
 
-Os itens 2, 5 e 7 pedem compreensão do texto do anúncio. Regras fixas resolvem parte; o resto é o caso para a chave de API (IA decidindo só as ambiguidades, com o plano B pelas regras), já previsto no HANDOFF.
+Os itens estão agrupados pelo que têm em comum. Cada parte é uma sessão nova do Claude Code: pedir "Faça a parte X.Y da MELHORIAS.md", aprovar o plano, testar no celular e só então seguir para a próxima. Ao terminar uma parte, marcar [feito] e a versão ao lado dela.
+
+### Grupo 1: entender o que é o produto (itens 2 e 7)
+- **1.1** Tirar do ranking os anúncios que não são o produto buscado (ex.: peças de catraca numa busca de bateria), loja por loja, usando as palavras e o código de modelo da busca. Quem sai por isso não aparece em "Eliminados". Evidência: arquivos da busca "Bateria Dewalt 20v 5Ah DCB205-B3".
+- **1.2** Usar a unidade certa de comparação: não criar grupos "R$ por kg" ou "R$ por 100 ml" quando o produto não se vende por peso nem volume (bateria se compara por unidade).
+
+### Grupo 2: entender como o vendedor escreve (itens 5 e 3)
+- **2.1** Comparador de formatos para todos os campos de termos: "127V" = "127 V", "5m" = "5 m" = "5 metros", listas "5/8/10", "5|8|10", "5, 8, 10".
+- **2.2** Equivalências que mudam de nome: 127V ≈ 110V ≈ Bivolt ≈ 110/220 e casos parecidos. Regras para os comuns; os difíceis ficam para o Grupo 4.
+- **2.3** Campo novo "Variação obrigatória" no formulário, usando o comparador das partes 2.1 e 2.2.
+
+### Grupo 3: formulário e resultado (itens 4 e 1)
+- **3.1** Botão para limpar os campos que por padrão ficam vazios. Parte pequena.
+- **3.2** Campo de preferência (custo-benefício × gastar menos) e planilha com duas abas: custo-benefício e mais baratos.
+- **3.3** Painel de resultado e resumo reorganizados, mostrando o que mais importa, inclusive a preferência escolhida.
+
+### Grupo 4: decisões inteligentes (itens 2, 5 e 7, o que as regras não resolverem)
+- **4.1** Chave de API, conforme o plano do HANDOFF: IA só para os casos duvidosos, com plano B pelas regras. Só depois dos Grupos 1 e 2 testados no celular, para saber o que ainda falta.

@@ -24,5 +24,5 @@ Atualizado em 02/12/2026. Substitui todos os handoffs anteriores (1.5.1 a 1.9.1)
 ## Próximos passos
 1. Instalar uma vez pelo Firefox do celular: `https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js`. Conferir que substitui o script antigo, sem duplicar.
 2. Testar a 1.9.1 no celular com a busca "Fita led 5m rgb": abrir a `.xlsx` e tocar em "Abrir"; conferir o "KIT 5 10 20 metros" (5 m e 20 m, sem divergência). Mandar resumo, `.csv` e diagnóstico.
-3. Melhorias na ordem do `MELHORIAS.md`, uma por sessão do Claude Code.
+3. Melhorias pelas partes do `MELHORIAS.md` (1.1, 1.2, 2.1…), uma parte por sessão do Claude Code, testando no celular entre uma e outra.
 4. Chave de API para decisões inteligentes (ligada aos itens 2, 5 e 7 do `MELHORIAS.md`), em sessão própria.

@@ -9,7 +9,7 @@ Userscript do Violentmonkey no Firefox do celular (Android). Busca no Mercado Li
 - `ARQUITETURA.md`: lojas, ranking, termos, medida, travamentos, saídas. Leia só a seção da parte em que vai mexer.
 - `CHANGELOG.md`: histórico. Não leia sem eu pedir. Ao entregar uma versão, acrescente uma entrada curta.
 - `HANDOFF.md`: estado atual e pendências.
-- `MELHORIAS.md`: lista de falhas e melhorias pedidas pelo usuário, com a ordem sugerida. Leia só o item da tarefa da sessão.
+- `MELHORIAS.md`: lista de falhas e melhorias pedidas pelo usuário, dividida em partes (uma por sessão). Leia só a parte da tarefa da sessão e os itens da lista que ela cita.
 
 ## O que o usuário exige (não mude sem eu pedir)
 - Ranking por custo-benefício: preço por unidade de medida, nota ajustada, vendidos, descrição, e o frete do Mercado Livre. O frete da Shopee é irrelevante. Reputação do vendedor é dispensada.
