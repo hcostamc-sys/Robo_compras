@@ -1,6 +1,6 @@
 # Handoff detalhado: nova direção do Robô de Compras (plano "funil com garantia")
 
-Escrito em 03/12/2026, no fim de uma sessão longa de discussão (sem código alterado). Versão do script: 1.12.0 (igual na `main`). Este arquivo complementa o `HANDOFF.md` (estado curto) e o `MELHORIAS.md` (lista de itens), que **ainda não foram reescritos** com este plano: isso depende do ok do usuário (ver "Decisões pendentes").
+Escrito em 03/12/2026, no fim de uma sessão longa de discussão (sem código alterado). Versão do script: 1.12.0 (igual na `main`). Este arquivo complementa o `HANDOFF.md` (estado curto) e o `MELHORIAS.md` (lista de itens). **O usuário aprovou o plano em 03/12/2026** e o `MELHORIAS.md` foi reescrito com ele; as partes e as regras da IA que valem são as de lá (seção 7).
 
 Pasta certa do projeto: `C:\Users\hcost\OneDrive\Documentos\Claude\Buyer_2\Robo_compras`. A pasta `Buyer\Robo_compras` é uma cópia antiga (1.9.1): não usar.
 
@@ -70,21 +70,23 @@ Regra do CLAUDE.md que vale para todas as chaves: digitadas só no formulário, 
 - **Gemini Plus: o plano não vale na API**, mas a API tem **camada gratuita própria**. Página "Google AI plans": a cota do plano vale só dentro do site do AI Studio; Google AI Plus não tem direito aos créditos mensais de API (só Pro, US$ 10/mês, e Ultra). Página de preços: **Gemini 4 Hydrogen (`gemini-4-hydrogen`) é "Free of charge" na camada gratuita** (entrada, saída e cache); pago custa US$ 1,50 / US$ 7,50 por milhão. Cuidados: (1) na camada gratuita o Google usa os dados para melhorar produtos: mandar só título, descrição e ficha de anúncios públicos, nunca CEP nem dado do usuário; (2) limites por projeto, sem tabela fixa: ver no AI Studio (uma busca ≈ 25 chamadas em lotes de 20 anúncios; se cabe no limite diário: [não confirmado]); (3) **não ligar conta de cobrança ao projeto** (fonte não oficial: a partir daí tudo é cobrado). Busca com Google Search não está disponível no gratuito (não precisamos).
 - **Decisão proposta:** IA principal = Gemini 4 Hydrogen gratuito; código preparado para trocar por Claude Haiku com créditos sem reescrever; plano B = regras atuais com ⚠.
 
-## 7. Decisões pendentes do usuário
-1. Aprovar o plano "funil" (seções 4 e 5) para o Claude reescrever o `MELHORIAS.md` (partes substituídas saem com referência a este arquivo) e o `HANDOFF.md`.
-2. Confirmar o provedor de IA (proposta: Gemini 4 Hydrogen gratuito, Claude Haiku como reserva).
-3. Item 10 antigo (dois modos: modelo fixo × exploração) continua sem decisão; o funil atende os dois (no modelo fixo, a ficha da etapa 1 já traz o código).
+## 7. Aprovação e decisões (03/12/2026, depois dos prints de limites do AI Studio)
+1. Plano aprovado. `MELHORIAS.md` reescrito: partes F1.1 a F7.2 (e depois a F2.4), mais A1 e A2 (antigas 3.1 e 5.2). Isso substitui a lista da seção 5 e a "Decisão proposta" da seção 6.
+2. Limites do projeto do usuário: Hydrogen 5/min, 250 mil tokens/min, **20/dia**; Gemini 3.1 Flash Lite 15/min, 250 mil/min, 500/dia. Os 25 pedidos por busca não cabem só no Hydrogen: Hydrogen faz ficha e reconferência; Flash Lite faz triagem e julgamento.
+3. Cota esgotada: Flash Lite continua; sem IA nenhuma, regras com ⚠ e os duvidosos mais baratos que o nº 1 em "mais baratos não confirmados".
+4. Não usar chaves de várias contas Google para somar cota (os termos das APIs proíbem contornar limites).
+5. Item 10 (dois modos): sem seletor; só se o usuário pedir.
+6. Gemini Plus: aprovada a ponte manual (parte F2.4, item 17 do `MELHORIAS.md`). Sem automatizar o app, o site ou a linha de comando do Google pela assinatura.
 
 ## 8. Ações do usuário (grátis, antes do código)
-1. Gerar a chave da API do Gemini no AI Studio, num projeto **sem** cobrança, e anotar os limites (pedidos por minuto e por dia) do Hydrogen.
+1. Gerar a chave da API do Gemini no AI Studio, num projeto **sem** cobrança (limites já informados, ver seção 7). Guardar para digitar no formulário depois da F1.1.
 2. Pedir cadastro de afiliado da Shopee (affiliate.shopee.com.br) e, aprovado, pegar App ID e Secret no painel Open API.
 3. Criar app de desenvolvedor no Mercado Livre (developers.mercadolivre.com.br).
-4. Rodar no celular uma busca com o **modo amostra** ligado (1.12.0) e mandar resumo, CSV e diagnóstico (continua sendo o passo 1 do `HANDOFF.md`; as amostras servem para a F4 e a F6).
+4. Rodar no celular uma busca com o **modo amostra** ligado (1.12.0) e mandar resumo, CSV e diagnóstico (passo 2 do `HANDOFF.md`; as amostras servem para a F4 e a F6).
 
 ## 9. Como começar a próxima sessão
-- Pasta: `Buyer_2\Robo_compras`, branch `plano-funil` (este arquivo só existe nela até ir para a main).
-- Pedir: "Leia o HANDOFF.md e o docs/PLANO_FUNIL.md". Depois: aprovar o plano (seção 7) ou pedir ajustes; com o ok, o Claude reescreve MELHORIAS e HANDOFF e propõe a F1.
-- Ainda aguardando teste no celular (do HANDOFF): item 6 (atualização automática), itens 11, 8c e 5 (1.11.0), item 16 (modo amostra, 1.12.0).
+- Pasta: `Buyer_2\Robo_compras`.
+- Pedir: "Faça a parte F1.1 da MELHORIAS.md". Branch: ver o `HANDOFF.md`.
 
 ## Fontes
 - GitHub: github.com/LXSCA7/gorimpo · github.com/skymagi-d/marketplace-scraping · github.com/GabrielZuany/PriceComparator · github.com/gregojoao/shopee-affiliate (endpoint BR da Shopee)
