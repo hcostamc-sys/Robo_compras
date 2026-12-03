@@ -1,0 +1,172 @@
+{
+ "versao": "1.9.1",
+ "modo": "page",
+ "navegador": "Mozilla/5.0 (Android 17; Mobile; rv:160.0) Gecko/160.0 Firefox/160.0",
+ "falhas": [],
+ "log": [
+  "ML: 226 na busca; 4 anúncios lidos em segundo plano",
+  "Magazine Luiza: 79 na busca; 4 anúncios lidos em segundo plano",
+  "Amazon: 33 na busca; 4 anúncios lidos em segundo plano",
+  "Google Shopping: 47 ofertas lidas em segundo plano (atributos).",
+  "última parte (Shopee): busca, página 1: 182 itens no total (pág. 1: 20 itens, 20 novos; pág. extra 2: 60 itens (limite 60), 59 novos; pág. extra 3: 60 itens (limite 60), 53 novos; pág. extra 4: 60 itens (limite 60), 50 novos). Preço único: 127, varia: 35, sem como saber: 20",
+  "Escolhidos para abrir: 10 da Shopee.",
+  "última parte (Shopee): anúncio Filtro Purificador de Água Hidro 5 Para Bebed: 1 variações; 9 de 9 anúncios lidos em lote"
+ ],
+ "diag": [
+  {
+   "tarefa": "shopee_formato",
+   "url": "https://shopee.com.br/search?keyword=Filtro%20bebedouro%20purificador%20de%20%C3%A1gua",
+   "amostra": "{\"chaves_item\":[\"item_basic\",\"adsid\",\"campaignid\",\"distance\",\"match_type\",\"ads_keyword\",\"deduction_info\",\"collection_id\",\"display_name\",\"campaign_stock\",\"json_data\",\"tracking_info\",\"itemid\",\"shopid\",\"algo_image\",\"fe_flags\",\"item_type\",\"foody_item\",\"search_item_tracking\",\"bff_item_tracking\",\"personalized_labels\",\"biz_json\",\"creative_image_id\",\"creative_id\",\"creative_id_int\",\"item_card_label_groups\",\"title_max_lines\",\"play_icon_ui_type\",\"item_card_bottom_element\",\"video_card\",\"live_card\",\"item_card_element_collection\",\"item_card_price\",\"display_ad_tag\",\"traffic_source\",\"live_card_item\",\"live_card_rcmd_label\",\"item_card_displayed_asset\",\"item_data\",\"ads_data_tms\",\"item_config\",\"ctx_item_type\",\"real_items\",\"v_model_id\",\"video_card_item\",\"ad_voucher_signature\",\"ui_info\",\"minifeed_card_detail\",\"topic_card_detail\",\"repeated_item_type\",\"hashtag_card_detail\",\"item_unique_key\",\"is_replace_v_item\",\"replaced_r_itemid\",\"item_identities\",\"tc_rule_array\",\"selection_model_id\",\"rs_card_tracking\",\"user_path_tokens\",\"title_id\",\"vmodel_info\",\"ai_question_card_info\",\"migoo_card_info\",\"debug_info\"],\"chaves_item_data\":[\"itemid\",\"shopid\",\"is_adult\",\"need_kyc\",\"adult_age_threshold\",\"item_card_display_price\",\"item_card_display_sold_count\",\"is_sold_out\",\"is_preview\",\"label_ids\",\"catid\",\"shopee_verified\",\"liked_count\",\"item_type\",\"reference_item_id\",\"shop_data\",\"status\",\"ctime\",\"flag\",\"item_status\",\"global_cat\",\"overlay_images\",\"item_rating\",\"global_brand\",\"tier_variations\",\"model_id\",\"is_outlet_shop\",\"estimated_delivery_time_info\",\"is_sexual\",\"is_instant_mart\",\"is_super_vitem\",\"dynamic_ui_flag\",\"live_stream_session\"],\"chaves_asset\":[\"name\",\"image\",\"images\",\"shop_location\",\"highlight_videos\",\"item_card_mask\",\"icon_in_image\",\"image_overlay\",\"seller_flag\",\"promotion_label_list\",\"icon_in_price\",\"discount_tag\",\"voucher_applied_icon\",\"rating\",\"sold_count\",\"estimated_delivery_time\",\"free_badge\",\"find_similar\",\"long_image\",\"long_images\",\"item_card_specs\",\"display_price\",\"name_tr\",\"shop_location_tr\",\"brand_info\",\"in_title_image_flags\",\"is_aigc_image\",\"highlight_video\",\"non_wifi_highlight_video\"],\"campos_de_preco\":{\"item_card_display_price\":\"{\\\"promotion_type\\\":202,\\\"promotion_id\\\":518885480804927,\\\"price\\\":9975000,\\\"strikethrough_price\\\":11990000,\\\"discount\\\":17,\\\"hidden_price_display_text\\\":null,\\\"recommended_shop_voucher_promotion_id\\\":null,\\\"discount_text\\\":null,\\\"model_id\\\":129826866984,\\\"recommended_platform_voucher_promotion_id\\\":null,\\\"recommended_s…\",\"tier_variations\":null,\"model_id\":129826866984}}"
+  }
+ ],
+ "ceps": {
+  "13053244": 4
+ },
+ "fontes": {
+  "magalu": {
+   "busca": 79,
+   "abertos": 4,
+   "plano_b": 0,
+   "bloqueio": null,
+   "estrategia": "cartões",
+   "paginas": 2
+  },
+  "amazon": {
+   "busca": 33,
+   "abertos": 4,
+   "plano_b": 0,
+   "bloqueio": null,
+   "estrategia": "cartões",
+   "paginas": 2
+  },
+  "google": {
+   "busca": 47,
+   "abertos": 0,
+   "plano_b": 0,
+   "bloqueio": null,
+   "estrategia": "segundo plano, atributos",
+   "paginas": 0
+  }
+ },
+ "ceps_amazon": {
+  "01319900": 4
+ },
+ "rastro": [
+  {
+   "h": "12:19:20",
+   "etapa": 1,
+   "ev": "indo para https://shopee.com.br/search?keyword=Filtro%20bebedouro%20purificador%20de%20%C3%A1gua",
+   "pag": "example.com/",
+   "carga": "complete"
+  },
+  {
+   "h": "12:19:20",
+   "etapa": 1,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/search",
+   "carga": "loading"
+  },
+  {
+   "h": "12:19:22",
+   "etapa": 1,
+   "ev": "etapa começou",
+   "pag": "shopee.com.br/search",
+   "carga": "interactive"
+  },
+  {
+   "h": "12:19:25",
+   "etapa": 1,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/verify/traffic",
+   "carga": "loading"
+  },
+  {
+   "h": "12:19:25",
+   "etapa": 1,
+   "ev": "página de login ou verificação",
+   "pag": "shopee.com.br/verify/traffic",
+   "carga": "interactive"
+  },
+  {
+   "h": "12:19:33",
+   "etapa": 1,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/verify/traffic",
+   "carga": "loading"
+  },
+  {
+   "h": "12:19:33",
+   "etapa": 1,
+   "ev": "página de login ou verificação",
+   "pag": "shopee.com.br/verify/traffic",
+   "carga": "interactive"
+  },
+  {
+   "h": "12:19:34",
+   "etapa": 1,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/search",
+   "carga": "loading"
+  },
+  {
+   "h": "12:19:34",
+   "etapa": 1,
+   "ev": "etapa começou",
+   "pag": "shopee.com.br/search",
+   "carga": "interactive"
+  },
+  {
+   "h": "12:20:01",
+   "etapa": 1,
+   "ev": "etapa terminou",
+   "pag": "shopee.com.br/search",
+   "carga": "complete"
+  },
+  {
+   "h": "12:20:03",
+   "etapa": 6,
+   "ev": "indo para https://shopee.com.br/Filtro-Purificador-de-%C3%81gua-Hidro-5-Para-Bebedouro-Industrial-Pia-5-Micra-Vaz%C3%A3o-80-L-h-i.1758856117.58213851472",
+   "pag": "shopee.com.br/search",
+   "carga": "complete"
+  },
+  {
+   "h": "12:20:04",
+   "etapa": 6,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/Filtro-Purificador-de-%C3%81gua-Hidro-5-Para-Bebedouro-Industrial-Pia-5-Micr",
+   "carga": "loading"
+  },
+  {
+   "h": "12:20:04",
+   "etapa": 6,
+   "ev": "etapa começou",
+   "pag": "shopee.com.br/Filtro-Purificador-de-%C3%81gua-Hidro-5-Para-Bebedouro-Industrial-Pia-5-Micr",
+   "carga": "interactive"
+  },
+  {
+   "h": "12:21:03",
+   "etapa": 6,
+   "ev": "etapa terminou",
+   "pag": "shopee.com.br/Filtro-Purificador-de-%C3%81gua-Hidro-5-Para-Bebedouro-Industrial-Pia-5-Micr",
+   "carga": "complete"
+  },
+  {
+   "h": "12:21:06",
+   "etapa": 16,
+   "ev": "indo para https://example.com/#robo-fim",
+   "pag": "shopee.com.br/Filtro-Purificador-de-%C3%81gua-Hidro-5-Para-Bebedouro-Industrial-Pia-5-Micr",
+   "carga": "complete"
+  }
+ ],
+ "shopee": {
+  "usados": 16,
+  "lote": 12,
+  "sinais": 0,
+  "bloqueio": null,
+  "cota_inicio": 22,
+  "cota_agora": 26,
+  "pausa_agora": 3.7,
+  "forcada": false,
+  "desligada": null
+ }
+}

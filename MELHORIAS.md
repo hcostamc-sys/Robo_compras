@@ -15,6 +15,12 @@ O robô precisa entender, de forma inteligente, o que cada anúncio realmente é
 6. Gostaria de implementar atualização automática do script dentro da extensão violentmonkey sempre que a versão do robô for atualizada no github;
 7. Tbm desejo implementar a avaliação dos itens recolhidos na raspagem do catálogo das páginas (uma avaliação em cada plataforma marketplace), e verificar, de acordo com meus campos do usuário o que realmente estou buscando, se os itens recolhidos pelo robô estão realmente de acordo (os que não estão, nem precisam aparecer na lista de eliminados).
 
+Acrescentados em 02/12/2026 (resumo do que o usuário disse e mostrou em prints):
+
+8. Encontrei vários bebedouros/purificadores Classe A nas lojas que não estavam nos resultados do robô (busca "Filtro bebedouro purificador de água", obrigatório na descrição "Classe A"; só 2 ficaram no ranking).
+9. No Google Shopping, ao entrar num produto, aparece a lista "Todas as lojas" com outros anúncios do mesmo produto, que pode ser ordenada por "Preço: do menor para o maior" e mostra outros sites (Leroy Merlin, eFácil, loja oficial, Compra Certa…). Usar isso como recurso a mais na parte do Google Shopping.
+10. Dúvida do usuário sobre a regra da parte 1.1: talvez ter 2 modos, um quando já tenho o modelo exato fixado e outro quando estou aberto a pesquisar e decidir qual modelo é o melhor.
+
 ## Notas do Claude (código da 1.9.1)
 
 - **Item 1:** hoje o ranking é só por custo-benefício (preço por unidade de medida). A planilha `.xlsx` tem uma aba só (`gerarXLSX`). Não existe ordenação "mais barato no total".
@@ -24,17 +30,30 @@ O robô precisa entender, de forma inteligente, o que cada anúncio realmente é
 - **Item 5:** a comparação de termos (`contemTermo`) só junta número e unidade ("12 v" = "12v") e aceita plural. Não há equivalências (127V ≈ 110V ≈ Bivolt ≈ 110/220), nem leitura de listas de variação nos termos (a leitura de listas existe só para medida, em `medidasDoTexto`).
 - **Item 6:** feito na reorganização de 02/12/2026 (`@updateURL` e `@downloadURL`). Funcionamento no Violentmonkey do Android [não confirmado] até o teste no celular.
 - **Item 7:** junta com o item 2. Hoje não há uma etapa de "este anúncio é o produto buscado?" por loja; os anúncios fora do assunto aparecem no ranking ou em "Eliminados".
+- **Item 8** (evidência: `tests/dados/planilha_real_20261202_1221_filtro_classeA.xlsx` e `tests/dados/diagnostico_real_20261202_1221_filtro_classeA.json`, versão 1.9.1). Busca "Filtro bebedouro purificador de água", obrigatório na descrição "Classe A". Resultado: 2 no ranking (os dois da Magalu com "Classe A" no título), 32 eliminados por "falta: Classe A". Causas achadas no código e nos arquivos:
+  - **a) Poucos anúncios abertos.** O log diz 4 abertos no ML, 4 na Magalu, 4 na Amazon e 10 na Shopee (o padrão é 20/10/10/15; o formulário estava com menos). O termo "Classe A" só é conferido depois de abrir, então quem não foi aberto não tinha como entrar.
+  - **b) A escolha de quem abrir ignora o termo da descrição.** `escolherParaAbrir` usa só os obrigatórios do título. Um anúncio que já diz "Classe A" no título da busca não ganha prioridade para ser aberto.
+  - **c) Bug de formato:** a descrição real de um anúncio do ML diz `Filtragem Classe "A"` (print do usuário). `contemTermo` não ignora aspas, então "Classe A" não acha `Classe "A"`. Outros formatos vistos nos prints: "Filtragem Classe A (INMETRO)", "certificação do Inmetro Classe A", "Possui filtragem classe A". Encaixa na parte 2.1 (comparador de formatos).
+  - **d) O vendedor usa outro nome para o produto.** Os produtos certos se chamam quase sempre "Purificador de Água Consul CPB33AF / CPB34AS / CPC31AB", "Purificador de Água IBBL E-Due", "Purificador Speciale IBBL 127V", sem "filtro" e sem "bebedouro" no título. A busca do usuário mistura três nomes (filtro, bebedouro, purificador) e as lojas devolvem também refil, vela de barro, mangueira e filtro de torneira.
+  - **e) A busca das lojas não leva o termo obrigatório.** O usuário, buscando à mão "filtro bebedouro classe A", achou mais purificadores Classe A, porque a loja já filtra por "classe a". O robô busca só o texto do campo "busca". [não confirmado] se vale mandar o obrigatório junto na busca da loja (pode reduzir demais a lista).
+  - **f) Google Shopping:** o log diz 47 ofertas lidas, mas nenhuma está no ranking nem nos eliminados da planilha. Motivo [não confirmado]: provavelmente o filtro de todas as palavras da busca ou "Classe A" não conferível sem abrir.
+  - **g) Variação de voltagem nas lojas:** os prints mostram "127/220V | 127V | 220V" (ML) e "110V | 220V | bivolt" (filtro da Magalu). Vai para as partes 2.2 e 2.3.
+- **Item 9:** hoje o Google entra só pelos cartões da busca (`lerCartoesGoogle`, `ofertasGoogle`). A página do produto no Google (prints de 02/12/2026, "Purificador de Água Consul CPB33AF") tem "Lojas patrocinadas" e "Todas as lojas", com preço, loja, frete ("Frete grátis", "Até 7 dia(s)"), estoque ("Em estoque on-line", "Esgotado on-line"), nota da loja e "Usado" (Compra Certa – Outlet). Também mostra "O preço normalmente é de R$ 828". Ordenada por menor preço, achou o mesmo produto a R$ 515,90 (ML) contra R$ 643,91 no cartão patrocinado. Cuidados: tirar "Esgotado" e "Usado"; o título de cada loja pode ser de outro modelo ("Purificador de Água Natural Consul Exclusive" apareceu na lista do CPB33AF), então cada oferta passa pelo filtro de produto da parte 1.1; abrir só os produtos do top, para não gastar tempo nem chamar bloqueio.
+- **Item 10:** recomendação do Claude: não criar os 2 modos já. O modo "modelo fixo" já existe pondo o código (ex.: `dcb205`) em "Obrigatórios no título". Se o modo aberto ainda deixar passar coisa errada depois do teste da 1.1, criar um seletor no formulário junto com a parte 3.2. Decisão do usuário: pendente.
 
 ## Plano em partes (uma parte por sessão, no tamanho do plano Pro)
 
 Os itens estão agrupados pelo que têm em comum. Cada parte é uma sessão nova do Claude Code: pedir "Faça a parte X.Y da MELHORIAS.md", aprovar o plano, testar no celular e só então seguir para a próxima. Ao terminar uma parte, marcar [feito] e a versão ao lado dela.
 
 ### Grupo 1: entender o que é o produto (itens 2 e 7)
-- **1.1** Tirar do ranking os anúncios que não são o produto buscado (ex.: peças de catraca numa busca de bateria), loja por loja, usando as palavras e o código de modelo da busca. Quem sai por isso não aparece em "Eliminados". Evidência: arquivos da busca "Bateria Dewalt 20v 5Ah DCB205-B3".
+- **1.1** Tirar do ranking os anúncios que não são o produto buscado (ex.: peças de catraca numa busca de bateria), loja por loja, usando as palavras e o código de modelo da busca. Quem sai por isso não aparece em "Eliminados". Evidência: arquivos da busca "Bateria Dewalt 20v 5Ah DCB205-B3" (ainda não enviados; os enviados são da busca do filtro, item 8).
+  - **Regra proposta (02/12/2026, não aprovada ainda):** a 1ª palavra da busca (o produto) tem que aparecer antes de "para", "p/", "pra" ou "compatível com" (o que vem depois é onde a peça serve: "Mangueira … para Purificador Filtro Bebedouro", "Carregador para Bateria Dewalt DCB205"). Com código de modelo na busca (letra + número, 4 ou mais caracteres, aceitando "DCB 205", "DCB-205", "dcb205b3"): entra quem tem o código antes do "para" ou cumpre a regra com todas as palavras. Sem código: todas as palavras, podendo faltar 1 quando a busca tem 4 ou mais (a 1ª nunca falta). Plural nos dois sentidos. Vale em `calcularRanking`, `escolherParaAbrir`, joias e "quase passaram". Contagem por loja no resumo ("Fora do assunto (não listados): ML 4…"). Se tirar todos de uma loja, não vale para ela e o resumo avisa.
+  - **Problema achado no item 8, a resolver antes de implementar:** com a busca "Filtro bebedouro purificador de água", essa regra tiraria os produtos certos ("Purificador de Água Consul CPB33AF" não tem "filtro" nem "bebedouro"). Palavras da busca que são nomes do mesmo produto (filtro ≈ purificador ≈ bebedouro) não podem ser todas obrigatórias. Opções a decidir na sessão: aceitar qualquer uma delas como "o produto"; tolerância maior; ou deixar o caso para a IA (4.1). O usuário também pode escrever a busca começando pelo nome que o vendedor usa ("Purificador de água…").
+  - Itens 10 (2 modos) e 8d entram na decisão desta parte.
 - **1.2** Usar a unidade certa de comparação: não criar grupos "R$ por kg" ou "R$ por 100 ml" quando o produto não se vende por peso nem volume (bateria se compara por unidade).
 
 ### Grupo 2: entender como o vendedor escreve (itens 5 e 3)
-- **2.1** Comparador de formatos para todos os campos de termos: "127V" = "127 V", "5m" = "5 m" = "5 metros", listas "5/8/10", "5|8|10", "5, 8, 10".
+- **2.1** Comparador de formatos para todos os campos de termos: "127V" = "127 V", "5m" = "5 m" = "5 metros", listas "5/8/10", "5|8|10", "5, 8, 10". Incluir aspas e pontuação no meio do termo: "Classe A" = `Classe "A"` = "Classe-A" (item 8c, bug real visto num anúncio do ML).
 - **2.2** Equivalências que mudam de nome: 127V ≈ 110V ≈ Bivolt ≈ 110/220 e casos parecidos. Regras para os comuns; os difíceis ficam para o Grupo 4.
 - **2.3** Campo novo "Variação obrigatória" no formulário, usando o comparador das partes 2.1 e 2.2.
 
@@ -42,6 +61,11 @@ Os itens estão agrupados pelo que têm em comum. Cada parte é uma sessão nova
 - **3.1** Botão para limpar os campos que por padrão ficam vazios. Parte pequena.
 - **3.2** Campo de preferência (custo-benefício × gastar menos) e planilha com duas abas: custo-benefício e mais baratos.
 - **3.3** Painel de resultado e resumo reorganizados, mostrando o que mais importa, inclusive a preferência escolhida.
+
+### Grupo 5: cobertura (itens 8 e 9), depois dos Grupos 1 e 2
+- **5.1** Escolha de quem abrir dá prioridade a quem já mostra no título da busca os termos obrigatórios da descrição (ex.: "Classe A"), e o resumo avisa quando o nº de anúncios abertos por loja está baixo para a quantidade de eliminados por termo da descrição (item 8a e 8b). Testar também mandar o termo obrigatório junto na busca da loja (item 8e) [não confirmado].
+- **5.2** Explicar por que as 47 ofertas do Google não aparecem nem no ranking nem nos eliminados (item 8f): precisa do resumo `.txt` de uma varredura nova.
+- **5.3** Google Shopping, página do produto: para os produtos do topo, abrir "Todas as lojas", ordenar por menor preço e trazer as outras lojas como ofertas a mais (item 9). Sem "Esgotado" nem "Usado"; cada oferta passa pelo filtro de produto da 1.1. Precisa de amostra real da página em `tests/dados/`.
 
 ### Grupo 4: decisões inteligentes (itens 2, 5 e 7, o que as regras não resolverem)
 - **4.1** Chave de API, conforme o plano do HANDOFF: IA só para os casos duvidosos, com plano B pelas regras. Só depois dos Grupos 1 e 2 testados no celular, para saber o que ainda falta.
