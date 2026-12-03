@@ -3,9 +3,8 @@
 Atualizado em 03/12/2026. Substitui todos os handoffs anteriores (1.5.1 a 1.9.1 e o de 02/12/2026).
 
 ## Situação
-- Versão na main: 1.10.0 (parte 1.1: tira do ranking quem não é o produto buscado).
+- Versão na main: 1.12.0 (03/12/2026), que inclui a 1.11.0 (parte 2.1: comparador de formatos dos termos) e a 1.12.0 (parte 5.0: modo amostra). Testes locais antes de subir: Node e Playwright, tudo OK.
 - Teste real da 1.10.0 em 03/12/2026, busca "kit 2 mamadeira petala avent Philips 260ml" com obrigatório na descrição "SCY903-02": a varredura foi até o fim, mas anúncios mais baratos ficaram de fora. A análise virou os itens 11 a 15 do `MELHORIAS.md` (evidência em `tests/dados/*_20261203_1326_mamadeira_scy903.*`).
-- Versão 1.12.0 (parte 5.0: modo amostra) na branch `parte-5.0`, feita a partir da `plano-cobertura` (que vem da `parte-2.1`, 1.11.0). Nada disso está na main. Decisão do usuário (03/12/2026): subir 1.11.0 e 1.12.0 juntas quando ele disser "pode subir".
 - Os testes usam páginas montadas, não as reais.
 
 ## Aguardando teste no celular
@@ -24,5 +23,5 @@ Atualizado em 03/12/2026. Substitui todos os handoffs anteriores (1.5.1 a 1.9.1 
 - Instalação para a atualização automática: uma vez, pelo Firefox do celular, em `https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js`, conferindo que substitui o script antigo, sem duplicar.
 
 ## Próximos passos
-1. Quando o usuário disser "pode subir": levar a `parte-5.0` (com a 1.11.0 e o plano de cobertura) para a main. No celular, repetir a busca da mamadeira com "SCY903-02" com o modo amostra ligado (testa a 1.11.0 e traz as amostras) e mandar resumo, csv e diagnóstico; depois, a do purificador com "Classe A".
+1. No celular, repetir a busca da mamadeira com "SCY903-02" com o modo amostra ligado (testa a 1.11.0 e traz as amostras) e mandar resumo, csv e diagnóstico; depois, a do purificador com "Classe A".
 2. Com o diagnóstico: guardar as amostras reais em `tests/dados/` e seguir a ordem do `MELHORIAS.md`: 5.1 → 1.2 → 1.3 → 5.4 → 5.3 → 5.5 → 5.6 → 5.7 → resto.
