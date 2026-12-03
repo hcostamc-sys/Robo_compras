@@ -58,7 +58,7 @@ Acrescentados em 03/12/2026, sobre a versão 1.10.0 (o usuário disse: "Mesmo us
 
 Ordem sugerida pelo que mais tira anúncio certo: 2.1 → 5.1 → 1.2 → 1.3 → resto. Regras de como cada parte é feita: `CLAUDE.md`, seção "Como as correções são feitas".
 
-Os itens estão agrupados pelo que têm em comum. Cada parte é uma sessão nova do Claude Code: pedir "Faça a parte X.Y da MELHORIAS.md", aprovar o plano, testar no celular e só então seguir para a próxima. Ao terminar uma parte, marcar [feito] e a versão ao lado dela.
+Os itens estão agrupados pelo que têm em comum. Cada parte é uma sessão nova do Claude Code: pedir "Faça a parte X.Y da MELHORIAS.md", aprovar o plano, testar no celular e só então seguir para a próxima. Ao entregar a versão que corrige uma parte, registrar no CHANGELOG.md uma linha por item (número, causa, função alterada, correção, evidência), apagar a parte e os itens dela deste arquivo e pôr no HANDOFF.md "aguardando teste no celular: itens X e Y" (regras completas no CLAUDE.md, seção "Como as correções são feitas").
 
 ### Grupo 1: entender o que é o produto (itens 2 e 7)
 - **1.1** [feito 1.10.0, não testado no celular] Tirar do ranking os anúncios que não são o produto buscado (ex.: peças de catraca numa busca de bateria), loja por loja, usando as palavras e o código de modelo da busca. Quem sai por isso não aparece em "Eliminados". Evidência: arquivos da busca "Bateria Dewalt 20v 5Ah DCB205-B3" (ainda não enviados; os enviados são da busca do filtro, item 8).

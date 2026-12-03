@@ -7,7 +7,7 @@ Userscript do Violentmonkey no Firefox do celular (Android). Busca no Mercado Li
 - `robo-compras.user.js`: o script. A versão fica no cabeçalho (`@version`) e na constante `VERSAO`: os dois sobem juntos. Dividido em NÚCLEO (funções puras, testáveis em Node) e parte do navegador.
 - `tests/`: `teste_nucleo.js`, `teste_csv_real.js`, `teste_parsers.js` (Node), `teste_fluxo_navegador.js` e `teste_travamento.js` (Playwright).
 - `ARQUITETURA.md`: lojas, ranking, termos, medida, travamentos, saídas. Leia só a seção da parte em que vai mexer.
-- `CHANGELOG.md`: histórico. Não leia sem eu pedir. Ao entregar uma versão, acrescente uma entrada curta.
+- `CHANGELOG.md`: histórico. Só é lido quando eu pedir ou quando uma falha voltar (ver "Como as correções são feitas"). Ao entregar uma versão, acrescente uma entrada curta.
 - `HANDOFF.md`: estado atual e pendências.
 - `MELHORIAS.md`: lista de falhas e melhorias pedidas pelo usuário, dividida em partes (uma por sessão). Leia só a parte da tarefa da sessão e os itens da lista que ela cita.
 
@@ -33,6 +33,11 @@ Userscript do Violentmonkey no Firefox do celular (Android). Busca no Mercado Li
 - Cada parte tem que caber numa sessão: pequena, com as mesmas funções, sem mexer em áreas distantes. Correção grande ou espalhada se divide em partes, porque gasta tokens demais e aumenta o risco de falha.
 - Depois de cada correção, checagem completa antes de entregar: todos os testes (Node e, se mexeu no navegador, Playwright), checagem de sintaxe do script (`node --check robo-compras.user.js`) e releitura do `git diff` procurando o que a correção pode ter quebrado em outras funções que usam o que mudou (buscar as chamadas com grep).
 - Correção sempre geral: todo problema achado numa busca (mamadeira, bateria, filtro, fita LED…) é só um exemplo. A correção tem que valer para qualquer produto, em todas as lojas e em todos os campos, sem lista fixa de casos, de palavras ou de produtos. A busca que revelou o problema vira apenas um caso de teste, junto com casos de outros produtos. Antes de entregar, conferir que a regra nova também funciona em buscas diferentes da do exemplo (testes com títulos de pelo menos 3 produtos de tipos diferentes).
+- Item entregue sai da lista: ao entregar a versão que corrige um item ou parte do MELHORIAS.md, ele é apagado de lá, funcionando ou não no teste real. Se a falha voltar, o usuário reporta e ela vira item novo.
+- Antes de apagar, registrar no CHANGELOG.md, na entrada da versão, uma linha curta por item resolvido: número do item, causa achada, função alterada, como foi corrigido e arquivo de evidência em tests/dados/.
+- No HANDOFF.md fica só a linha "aguardando teste no celular: itens X e Y"; sai quando o usuário der o retorno.
+- O CHANGELOG.md só é lido quando uma falha voltar ou parecer com algo já corrigido. Nesse caso, ler só a entrada daquele item, para saber o que já foi tentado e por que não bastou, e propor um método de correção diferente e mais eficiente, sem repetir a mesma abordagem.
+- Item novo que parece com um já corrigido leva no MELHORIAS.md a referência: "parecido com o item N, corrigido na versão X; ver CHANGELOG".
 - Teste em loja real é do usuário. O Claude não tenta testar no site real nem pede testes extras: entrega com os testes locais, marca [não confirmado] e espera o retorno do usuário.
 
 ## Regras gerais (uso pelo celular, onde o meu CLAUDE.md global não vale)
