@@ -24,4 +24,5 @@ Atualizado em 03/12/2026. Substitui todos os handoffs anteriores (1.5.1 a 1.9.1 
 
 ## Próximos passos
 1. Subir a 1.11.0 para a main quando o usuário disser "pode subir"; repetir no celular a busca da mamadeira com "SCY903-02" e a do purificador com "Classe A".
-2. Depois, pela ordem sugerida no `MELHORIAS.md`: 5.1 → 1.2 → 1.3 → resto.
+2. Depois, pela ordem sugerida no `MELHORIAS.md`: 5.0 → 5.1 → 1.2 → 1.3 → 5.4 → 5.3 → 5.5 → 5.6 → 5.7 → resto. O plano de cobertura (item 16: perguntar às lojas, que já leram a ficha de todos) está na branch `plano-cobertura`, feita a partir da `parte-2.1`; sobe junto com ela.
+3. Depois da 5.0: o usuário faz uma busca no celular com o modo amostra ligado e manda o diagnóstico.
