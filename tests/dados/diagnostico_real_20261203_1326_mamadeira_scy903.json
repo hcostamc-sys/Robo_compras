@@ -1,0 +1,179 @@
+{
+ "versao": "1.10.0",
+ "modo": "page",
+ "navegador": "Mozilla/5.0 (Android 17; Mobile; rv:161.0) Gecko/161.0 Firefox/161.0",
+ "falhas": [],
+ "log": [
+  "ML: 214 na busca; 20 anúncios lidos em segundo plano",
+  "Magazine Luiza: 23 na busca; 10 anúncios lidos em segundo plano",
+  "Amazon: 28 na busca; 10 anúncios lidos em segundo plano",
+  "Google Shopping: 41 ofertas lidas em segundo plano (atributos).",
+  "última parte (Shopee): busca, página 1: 197 itens no total (pág. 1: 20 itens, 20 novos; pág. extra 2: 60 itens (limite 60), 60 novos; pág. extra 3: 60 itens (limite 60), 58 novos; pág. extra 4: 60 itens (limite 60), 59 novos). Preço único: 175, varia: 2, sem como saber: 20",
+  "Cota da Shopee: dá para abrir 4 dos 15 anúncios pedidos nesta hora.",
+  "Escolhidos para abrir: 4 da Shopee.",
+  "última parte (Shopee): anúncio Mamadeira Clássica ANTI-COLIC 330ML 3M+ PHILI: 3 variações; 3 de 3 anúncios lidos em lote"
+ ],
+ "diag": [
+  {
+   "tarefa": "magalu_busca_segundo_plano",
+   "url": "https://m.magazineluiza.com.br/busca/kit+2+mamadeira+petala+avent+Philips+260ml/?page=2",
+   "amostra": "<body><div id=\"__next\"><div id=\"search\" class=\"bg-surface-container-lower theme-default\"><header style=\"grid-area:header\"><a aria-disabled=\"false\" class=\"btn btn-lg btn-primary justify-center sr-only focus:not-sr-only focus:absolute focus:left-md focus:top-md focus:z-[9999]\" data-testid=\"button-container\" href=\"#main-content\" data=\"[object Object]\">Pular para o conteudo principal</a><div class=\"invisible hidden opacity-0\" data-testid=\"question-pro-stwu\" id=\"questionProStwu\"></div><div data-module-id=\"header-ads-banner-13\" class=\"bg-brand-darker\" style=\"min-height:64px\" data-testid=\"lazyload-container\"></div><section data=\"[object Object]\"><header aria-label=\"Cabecalho principal\" class=\"w-[100%] relative bg-brand-darker xlg:mb-[42px]\" data-testid=\"header\" role=\"banner\"><div class=\"grid items-center grid-cols-[auto_1fr_auto] gap-x-md gap-y-xsm [grid-template-areas:&quot;menu_logo_actions&quot;_&quot;search_search_search&quot;_&quot;location_location_location&quot;] xlg:[grid-template-areas:&quot;brand_search_actions&quot;_&quot;menu_menu_menu&quot;] py-xsm px-md text-interaction-default-inverted xlg:max-w-[1280px] xlg:gap-y-[0] xlg:gap-x-sm xlg:px-[0] xlg:py-[0] xlg:[&amp;&gt;:not(:last-child)]:mb-[0] xlg:grid-cols-[max-content_minmax(0,570px)_minmax(0,1fr)] xlg:justify-items-start m-auto\"><div class=\"contents xlg:flex xlg:items-center xlg:gap-x-md xlg:w-fit xlg:[grid-area:brand]\"><a aria-label=\"Botão de acesso a pagina inicial\" class=\"flex items-center xlg:min-w-[128px] xlg:[grid-area:unset]\" data-testid=\"header-logo\" href=\"/\"><img alt=\"Logo do site escrito Magalu\" class=\"hidden xlg:block\" src=\"https://m.magazineluiza.com.br/mixer-web/static/shared/logo/lu-logo-avatar.png\"/><i class=\"icon icon-magalu font-2xlg-regular\"></i></a><button aria-expanded=\"false\" aria-haspopup=\"dialog\" aria-label=\"Digite seu CEP. Alterar o CEP\" class=\"[grid-area:location] flex font-2xsm-regular gap-2xsm items-center w-full text-interaction-default-inverted bg-transparent cursor-pointer xlg:justify-self-start xlg:w-max xlg:[grid-area:unset]\" data-testid=\"header-location\" type=\"button\"><i class=\"icon icon-place text-interaction-default-inverted font-xlg-regular shrink-0\"></i><span class=\"block text-left font-2xsm-regular min-w-0\">Digite seu CEP</span><i class=\"icon icon-chevron-down text-interaction-default-inverted font-xlg-regular shrink-0 xlg:font-md-regular xlg:self-center\"></i></button></div><form class=\"[grid-area:search] xlg:mx-xsm xlg:w-full xlg:min-w-0 xlg:justify-self-stretch\" data-testid=\"header-search\"><label class=\"sr-only\" for=\"header-search-input\">Buscar no Magalu</label><div class=\"input-group [grid-area:search] xlg:mx-xsm\" data-testid=\"input-container\" id=\"input-container-:Riafal6:\"><input class=\"input-text pr-xhg w-full\" data-testid=\"header-search-input\" id=\"header-search-input\" type=\"text\" aria-autocomplete=\"list\" aria-controls=\"header-suggestion-list\" aria-expanded=\"false\" aria-haspopup=\"listbox\" aria-label=\"Buscar no Magalu\" autoCapitalize=\"none\" autoC"
+  },
+  {
+   "tarefa": "shopee_formato",
+   "url": "https://shopee.com.br/search?keyword=kit%202%20mamadeira%20petala%20avent%20Philips%20260ml",
+   "amostra": "{\"chaves_item\":[\"item_basic\",\"adsid\",\"campaignid\",\"distance\",\"match_type\",\"ads_keyword\",\"deduction_info\",\"collection_id\",\"display_name\",\"campaign_stock\",\"json_data\",\"tracking_info\",\"itemid\",\"shopid\",\"algo_image\",\"fe_flags\",\"item_type\",\"foody_item\",\"search_item_tracking\",\"bff_item_tracking\",\"personalized_labels\",\"biz_json\",\"creative_image_id\",\"creative_id\",\"creative_id_int\",\"item_card_label_groups\",\"title_max_lines\",\"play_icon_ui_type\",\"item_card_bottom_element\",\"video_card\",\"live_card\",\"item_card_element_collection\",\"item_card_price\",\"display_ad_tag\",\"traffic_source\",\"live_card_item\",\"live_card_rcmd_label\",\"item_card_displayed_asset\",\"item_data\",\"ads_data_tms\",\"item_config\",\"ctx_item_type\",\"real_items\",\"v_model_id\",\"video_card_item\",\"ad_voucher_signature\",\"ui_info\",\"minifeed_card_detail\",\"topic_card_detail\",\"repeated_item_type\",\"hashtag_card_detail\",\"item_unique_key\",\"is_replace_v_item\",\"replaced_r_itemid\",\"item_identities\",\"tc_rule_array\",\"selection_model_id\",\"rs_card_tracking\",\"user_path_tokens\",\"title_id\",\"vmodel_info\",\"ai_question_card_info\",\"migoo_card_info\",\"debug_info\"],\"chaves_item_data\":[\"itemid\",\"shopid\",\"is_adult\",\"need_kyc\",\"adult_age_threshold\",\"item_card_display_price\",\"item_card_display_sold_count\",\"is_sold_out\",\"is_preview\",\"label_ids\",\"catid\",\"shopee_verified\",\"liked_count\",\"item_type\",\"reference_item_id\",\"shop_data\",\"status\",\"ctime\",\"flag\",\"item_status\",\"global_cat\",\"overlay_images\",\"item_rating\",\"global_brand\",\"tier_variations\",\"model_id\",\"is_outlet_shop\",\"estimated_delivery_time_info\",\"is_sexual\",\"is_instant_mart\",\"is_super_vitem\",\"dynamic_ui_flag\",\"live_stream_session\"],\"chaves_asset\":[\"name\",\"image\",\"images\",\"shop_location\",\"highlight_videos\",\"item_card_mask\",\"icon_in_image\",\"image_overlay\",\"seller_flag\",\"promotion_label_list\",\"icon_in_price\",\"discount_tag\",\"voucher_applied_icon\",\"rating\",\"sold_count\",\"estimated_delivery_time\",\"free_badge\",\"find_similar\",\"long_image\",\"long_images\",\"item_card_specs\",\"display_price\",\"name_tr\",\"shop_location_tr\",\"brand_info\",\"in_title_image_flags\",\"is_aigc_image\",\"highlight_video\",\"non_wifi_highlight_video\"],\"campos_de_preco\":{\"item_card_display_price\":\"{\\\"promotion_type\\\":0,\\\"promotion_id\\\":0,\\\"price\\\":15690000,\\\"strikethrough_price\\\":null,\\\"discount\\\":0,\\\"hidden_price_display_text\\\":null,\\\"recommended_shop_voucher_promotion_id\\\":null,\\\"discount_text\\\":null,\\\"model_id\\\":228785902951,\\\"recommended_platform_voucher_promotion_id\\\":null,\\\"recommended_shop_voucher_info\\\":nu…\",\"tier_variations\":null,\"model_id\":228785902951}}"
+  }
+ ],
+ "ceps": {
+  "13053244": 20
+ },
+ "fontes": {
+  "magalu": {
+   "busca": 23,
+   "abertos": 10,
+   "plano_b": 0,
+   "bloqueio": null,
+   "estrategia": "nenhuma",
+   "paginas": 1,
+   "obs": "a busca parou na página 2 (0 anúncios lidos na página)"
+  },
+  "amazon": {
+   "busca": 28,
+   "abertos": 10,
+   "plano_b": 0,
+   "bloqueio": null,
+   "estrategia": "cartões",
+   "paginas": 2
+  },
+  "google": {
+   "busca": 41,
+   "abertos": 0,
+   "plano_b": 0,
+   "bloqueio": null,
+   "estrategia": "segundo plano, atributos",
+   "paginas": 0
+  }
+ },
+ "ceps_amazon": {
+  "01319900": 10
+ },
+ "rastro": [
+  {
+   "h": "13:25:44",
+   "etapa": 1,
+   "ev": "indo para https://shopee.com.br/search?keyword=kit%202%20mamadeira%20petala%20avent%20Philips%20260ml",
+   "pag": "example.com/",
+   "carga": "complete"
+  },
+  {
+   "h": "13:25:45",
+   "etapa": 1,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/search",
+   "carga": "loading"
+  },
+  {
+   "h": "13:25:45",
+   "etapa": 1,
+   "ev": "etapa começou",
+   "pag": "shopee.com.br/search",
+   "carga": "interactive"
+  },
+  {
+   "h": "13:25:49",
+   "etapa": 1,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/verify/traffic",
+   "carga": "loading"
+  },
+  {
+   "h": "13:25:49",
+   "etapa": 1,
+   "ev": "página de login ou verificação",
+   "pag": "shopee.com.br/verify/traffic",
+   "carga": "interactive"
+  },
+  {
+   "h": "13:25:57",
+   "etapa": 1,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/verify/traffic",
+   "carga": "loading"
+  },
+  {
+   "h": "13:25:57",
+   "etapa": 1,
+   "ev": "página de login ou verificação",
+   "pag": "shopee.com.br/verify/traffic",
+   "carga": "interactive"
+  },
+  {
+   "h": "13:25:59",
+   "etapa": 1,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/search",
+   "carga": "loading"
+  },
+  {
+   "h": "13:25:59",
+   "etapa": 1,
+   "ev": "etapa começou",
+   "pag": "shopee.com.br/search",
+   "carga": "interactive"
+  },
+  {
+   "h": "13:26:21",
+   "etapa": 1,
+   "ev": "etapa terminou",
+   "pag": "shopee.com.br/search",
+   "carga": "complete"
+  },
+  {
+   "h": "13:26:24",
+   "etapa": 6,
+   "ev": "indo para https://shopee.com.br/Mamadeira-Cl%C3%A1ssica-ANTI-COLIC-330ML-3M-PHILIPS-AVENT-i.1637940039.58261900832",
+   "pag": "shopee.com.br/search",
+   "carga": "complete"
+  },
+  {
+   "h": "13:26:25",
+   "etapa": 6,
+   "ev": "página abriu",
+   "pag": "shopee.com.br/Mamadeira-Cl%C3%A1ssica-ANTI-COLIC-330ML-3M-PHILIPS-AVENT-i.1637940039.58261",
+   "carga": "loading"
+  },
+  {
+   "h": "13:26:25",
+   "etapa": 6,
+   "ev": "etapa começou",
+   "pag": "shopee.com.br/Mamadeira-Cl%C3%A1ssica-ANTI-COLIC-330ML-3M-PHILIPS-AVENT-i.1637940039.58261",
+   "carga": "interactive"
+  },
+  {
+   "h": "13:26:44",
+   "etapa": 6,
+   "ev": "etapa terminou",
+   "pag": "shopee.com.br/Mamadeira-Cl%C3%A1ssica-ANTI-COLIC-330ML-3M-PHILIPS-AVENT-i.1637940039.58261",
+   "carga": "complete"
+  },
+  {
+   "h": "13:26:47",
+   "etapa": 10,
+   "ev": "indo para https://example.com/#robo-fim",
+   "pag": "shopee.com.br/Mamadeira-Cl%C3%A1ssica-ANTI-COLIC-330ML-3M-PHILIPS-AVENT-i.1637940039.58261",
+   "carga": "complete"
+  }
+ ],
+ "shopee": {
+  "usados": 10,
+  "lote": 6,
+  "sinais": 0,
+  "bloqueio": null,
+  "cota_inicio": 31,
+  "cota_agora": 31,
+  "pausa_agora": 3.3,
+  "forcada": false,
+  "desligada": null
+ }
+}

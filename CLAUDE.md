@@ -28,6 +28,12 @@ Userscript do Violentmonkey no Firefox do celular (Android). Busca no Mercado Li
 - Evidência real vem dos arquivos que eu mando (resumo, csv, diagnóstico). Amostra de anúncio real vai em `tests/dados/`.
 - Chave de API (se existir): só digitada no formulário e guardada com `GM_setValue`. Nunca no repositório e nunca no CSV, no resumo, no diagnóstico, no rastro nem em log.
 
+## Como as correções são feitas (pedido do usuário em 03/12/2026)
+- Todo problema novo (dito pelo usuário ou achado nos arquivos dele) vai para o `MELHORIAS.md`: na lista, com nota e evidência, e dentro de uma parte de um grupo de problemas parecidos (mesma função ou mesma área do código). Não criar parte solta se cabe numa que já existe.
+- Cada parte tem que caber numa sessão: pequena, com as mesmas funções, sem mexer em áreas distantes. Correção grande ou espalhada se divide em partes, porque gasta tokens demais e aumenta o risco de falha.
+- Depois de cada correção, checagem completa antes de entregar: todos os testes (Node e, se mexeu no navegador, Playwright), checagem de sintaxe do script (`node --check robo-compras.user.js`) e releitura do `git diff` procurando o que a correção pode ter quebrado em outras funções que usam o que mudou (buscar as chamadas com grep).
+- Teste em loja real é do usuário. O Claude não tenta testar no site real nem pede testes extras: entrega com os testes locais, marca [não confirmado] e espera o retorno do usuário.
+
 ## Regras gerais (uso pelo celular, onde o meu CLAUDE.md global não vale)
 - Português do Brasil com acentuação completa. Omitir acentos é erro grave.
 - Código: respostas curtas. Quando eu perguntar o porquê, explique passo a passo.
