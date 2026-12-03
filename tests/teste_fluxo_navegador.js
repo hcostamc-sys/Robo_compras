@@ -5,6 +5,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const SCRIPT = fs.readFileSync(process.argv[2], 'utf8');
 const MODO_PARAR = process.argv[3] === 'parar';
+const MODO_AMOSTRA = process.argv[3] === 'amostra'; // 1.12.0: liga o modo amostra e confere o diagnóstico
 const store = {};
 const ordem = [];
 const preludio = `
@@ -31,7 +32,8 @@ const pdp = (item) => ({ error: 0, data: { item: { item_id: item, shop_id: 50, t
 const polycard = (i) => ({ polycard: { metadata: { id: 'MLB10' + i, url: 'produto.mercadolivre.com.br/MLB-10' + i + '-silicone' }, components: [
   { type: 'title', title: { text: `Kit ${3 + i} Silicone Spray Lubrificante Mp10 300ml` } }, { type: 'price', price: { current_price: { value: 40 + i * 10 } } },
   { type: 'reviews', reviews: { rating_average: 4.8, total: 100 + i } }] } });
-const paginaBuscaML = `<html><body><script>window.x=${JSON.stringify({ itens: [0, 1, 2, 3].map(polycard) })}</script></body></html>`;
+const paginaBuscaML = `<html><body><header>Olá, Comprador Teste</header><script>window.x=${JSON.stringify({ user: { nickname: 'COMPRADOR_TESTE' }, available_filters: [{ id: 'BRAND', name: 'Marca', values: [{ name: 'Mundial Prime' }] }], itens: [0, 1, 2, 3].map(polycard) })}</script><a href="https://www.mercadolivre.com.br/silicone/p/MLB999">catálogo</a></body></html>`;
+const paginaCatalogoML = '<html><head><title>Silicone</title></head><body><header>Olá, Comprador Teste</header><h1>Silicone Spray Mp10 300ml</h1><div>Melhor preço R$ 18,90</div><a>Ver outras opções de compra</a></body></html>';
 const paginaProdutoML = (i) => `<html><head><title>p</title><script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: `Kit ${3 + i} Silicone Spray Lubrificante Mp10 300ml`, offers: { price: 40 + i * 10 } })}</script></head><body><h1>t</h1>
 <script>window.__s={"shipping_promise":{"destination":"13053244"},"address_options":[{"price":{"amount":${i === 0 ? 0 : 12.5}}}],${i === 0 ? '"showing_promises":["new_buyer_free_shipping"],' : ''}"reviews":{"rating":4.8,"amount":${100 + i}},"sold_quantity":${500 + i},"price":${40 + i * 10},"original_price":${60 + i * 10}} ${'x'.repeat(2100)}</script>
 <div class="ui-pdp-description__content">Silicone lubrificante</div></body></html>`;
@@ -77,6 +79,7 @@ const googleTela = `<html><head><title>silicone spray - Pesquisa Google</title><
         return route.fulfill({ contentType: 'text/html', body: ma ? amzProd(+ma[1]) : 'x', status: ma ? 200 : 404 });
       }
       if (alvo.hostname === 'www.google.com') return route.fulfill({ contentType: 'text/html', body: googleShell });
+      if (/\/p\/MLB999/.test(alvo.pathname)) return route.fulfill({ contentType: 'text/html', body: paginaCatalogoML });
       const m = alvo.pathname.match(/MLB-10(\d)/);
       return route.fulfill({ contentType: 'text/html', body: m ? paginaProdutoML(+m[1]) : 'x', status: m ? 200 : 404 });
     }
@@ -107,6 +110,7 @@ const googleTela = `<html><head><title>silicone spray - Pesquisa Google</title><
   await page.fill('#rb_obrigD', 'lubrificante');
   await page.fill('#rb_ps', '2'); await page.fill('#rb_pm', '1'); await page.fill('#rb_vs', '4'); await page.fill('#rb_vm', '4');
   await page.fill('#rb_pz', '2'); await page.fill('#rb_vz', '4'); await page.fill('#rb_pa', '1'); await page.fill('#rb_va', '2');
+  if (MODO_AMOSTRA) await page.check('#rb_amostra');
   await page.screenshot({ path: 'shot_form.png', fullPage: true });
   await page.click('#rb_ir');
   if (MODO_PARAR) {
@@ -147,6 +151,21 @@ const googleTela = `<html><head><title>silicone spray - Pesquisa Google</title><
   const xlsxArq = downloads.find((d) => /planilha.*\.xlsx$/.test(d));
   const bx = xlsxArq ? fs.readFileSync(xlsxArq) : Buffer.alloc(0);
   console.log('CONFERE 1.9.1:', JSON.stringify({ xlsx_baixado: !!xlsxArq, xlsx_zip: bx.length > 30 && bx.readUInt32LE(0) === 0x04034b50, xlsx_com_links: /TargetMode="External"/.test(bx.toString('latin1')), csv_baixado: !!csvArq }));
+  if (MODO_AMOSTRA) {
+    const dArq = downloads.find((d) => /diagnostico/.test(d));
+    const d = dArq ? JSON.parse(fs.readFileSync(dArq, 'utf8')) : {};
+    const am = d.amostras || {};
+    const tudo = JSON.stringify(am);
+    console.log('CONFERE 1.12.0:', JSON.stringify({
+      diagnostico_baixado: !!dArq, chaves: Object.keys(am),
+      ml_busca_filtros: /available_filters/.test(am.ml_busca || '') && /Mundial Prime/.test(am.ml_busca || ''),
+      ml_catalogo_lido: /Melhor preço R\$ 18,90/.test(am.ml_catalogo || '') && /outras opções de compra/i.test(am.ml_catalogo || ''),
+      magalu: !!am.magalu_filtros, amazon: !!am.amazon_filtros, google_vitrine: /data-cid/.test(am.google_vitrine || ''), google_produto: !!am.google_produto,
+      shopee: /chaves_item_basic/.test(am.shopee_busca || ''),
+      sem_dados_do_usuario: !/COMPRADOR_TESTE|Comprador Teste|13053-?244/.test(tudo),
+      todas_validas: Object.values(am).every((x) => { try { JSON.parse(x); return true; } catch (er) { return /\[cortado\]$/.test(x); } }),
+      aviso_na_tela: /Modo amostra: o diagnóstico/.test(txtFinal) }));
+  } else console.log('CONFERE 1.12.0 (modo amostra desligado):', JSON.stringify({ sem_amostras: !store.robo_compras_v1.amostras }));
   console.log('ERROS:', erros.length ? erros : 'nenhum');
   console.log('DOWNLOADS:', downloads);
   console.log('VISITADOS:', store.robo_compras_v1.visitados.map((v) => v.loja + ' ' + v.chave).join(', '));

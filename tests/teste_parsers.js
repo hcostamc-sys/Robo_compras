@@ -102,6 +102,22 @@ const ok = (c, m) => { if (!c) { falhas++; console.log('FALHOU:', m); } else con
   ok(fm === 'Marca: Genérica; Voltagem: 12V', '1.9.1 ML: características principais (e não a tabela de parcelas) → ' + fm);
   const fz = await run((h) => R.juntarFicha([R.fichaDeDoc(new DOMParser().parseFromString(h, 'text/html'), '[data-testid*="factsheet"]')]), magaluFichaDOM);
   ok(fz === 'Tensão: Bivolt; Cor: RGB', '1.9.1 Magalu na tela: ficha técnica da página → ' + fz);
+  // 1.12.0 (parte 5.0): modo amostra — filtros da Amazon e vitrine do Google (páginas montadas)
+  const amzFiltros = `<html><body><div id="nav"><span id="glow-ingress-line1">Enviar para Carlos</span></div><div id="s-refinements">
+    <div id="p_n_feature_voltage"><div><span class="a-text-bold">Voltagem</span></div><ul><li><a href="/s?k=bateria&rh=n%3A1%2Cp_n_feature%3A127"><span>127V</span></a></li><li><a href="/s?k=bateria&rh=p_n%3Abiv"><span>Bivolt</span></a></li></ul></div>
+    <div id="brandsRefinements"><span class="a-text-bold">Marca</span><ul><li><a href="/s?k=bateria&rh=p_89%3ADewalt">Dewalt</a></li></ul></div></div></body></html>`;
+  const af = await run((h) => R.amostraFiltrosAmazon(new DOMParser().parseFromString(h, 'text/html'), h), amzFiltros);
+  ok(af.refinamentos && af.grupos.length === 2 && af.grupos[0].titulo === 'Voltagem' && af.grupos[0].opcoes[1].texto === 'Bivolt' && /rh=p_n%3Abiv/.test(af.grupos[0].opcoes[1].link) && af.grupos[1].titulo === 'Marca' && af.grupos[1].id === 'brandsRefinements', '1.12.0 amostra Amazon: grupos de filtro com nome, opções e links → ' + JSON.stringify(af).slice(0, 200));
+  ok(!/Carlos/.test(JSON.stringify(af)), '1.12.0 amostra Amazon: o endereço de entrega não entra');
+  const af2 = await run((h) => R.amostraFiltrosAmazon(new DOMParser().parseFromString(h, 'text/html'), h), amzBusca);
+  ok(af2.refinamentos === false && Array.isArray(af2.trechos), '1.12.0 amostra Amazon: sem a lateral de filtros não quebra');
+  const gVit = `<html><body><a href="https://accounts.google.com/x">Conta do Google: Ana (ana@gmail.com)</a><div id="rso">
+    <div data-cid="1234567890123"><div title="Purificador de Água Consul CPB33AF Branco"></div><img src="data:image/png;base64,AAAA"><span>R$ 515,90</span><span class="WJMUdc">Mercado Livre</span><a href="/shopping/product/1234567890123?prds=pid:1">Comparar preços</a><script>var x=1</script></div>
+    <div data-cid="2223334445556"><div title="Mamadeira Philips Avent Pétala 260ml Kit 2"></div><span>R$ 148,90</span></div>
+    <div data-cid="9998887776665"><div title="Bateria Dewalt 20v 5ah DCB205"></div><span>R$ 450,00</span></div></div></body></html>`;
+  const ag = await run((h) => R.amostraGoogleBusca(new DOMParser().parseFromString(h, 'text/html'), 'https://www.google.com/search?q=x&udm=28'), gVit);
+  ok(ag.n_cartoes === 3 && ag.ids[0] === 'data-cid=1234567890123' && ag.links_produto[0] === 'https://www.google.com/shopping/product/1234567890123?prds=pid:1' && ag.atributos.includes('data-cid'), '1.12.0 amostra Google: cartões, ids e link da página do produto → ' + JSON.stringify([ag.ids, ag.links_produto]));
+  ok(ag.cartoes.length === 3 && !/<script|base64,AAAA/.test(ag.cartoes.join('')) && /CPB33AF/.test(ag.cartoes[0]) && !/ana@gmail/.test(JSON.stringify(ag)), '1.12.0 amostra Google: cartões sem script, sem imagem embutida e sem a conta do usuário');
   await browser.close();
   console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTUDO OK');
   process.exit(falhas ? 1 : 0);

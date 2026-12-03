@@ -599,5 +599,52 @@ ok(cand.length === 1 && cand[0].frete_info === 'frete não incluído' && cand[0]
   ok(og.ofertas.length === 1 && og.descartes.assunto === 1, 'Google: a catraca sai como "não era o produto buscado"');
 }
 
+// 1.12.0 (parte 5.0): modo amostra — trechos das páginas sem dados do usuário (páginas montadas, não reais)
+{
+  // limpeza: chaves pessoais (também em JSON escapado), e-mail, CEP do formulário, "Olá, Fulano", "Enviar para …"
+  const sujo = '{"nickname":"FULANO123","email":"fulano@exemplo.com","zip_code":"13053244","user_id":998877,"price":499.9,"title":"Bateria Dewalt 20v 5ah DCB205"}' +
+    ' <script>x="{\\"first_name\\":\\"Maria\\",\\"catalog_product_id\\":\\"MLB123\\"}"</script> Olá, Maria Silva! Enviar para Maria - Campinas 13053-244. CEP: 01310-100. contato%40loja.com.br';
+  const limpo = R.limparAmostra(sujo, ['13053244']);
+  ok(!/FULANO123|fulano@|13053-?244|998877|Maria|01310|contato%40/.test(limpo), 'amostra: tira apelido, e-mail, CEP, id do usuário, nome (também em JSON escapado) → ' + limpo);
+  ok(/"price":499\.9/.test(limpo) && /Bateria Dewalt 20v 5ah DCB205/.test(limpo) && /catalog_product_id\\":\\"MLB123/.test(limpo), 'amostra: mantém preço, título e id de catálogo');
+  ok(R.limparAmostra('x'.repeat(50), [], 20).length < 40 && /\[cortado\]$/.test(R.limparAmostra('x'.repeat(50), [], 20)), 'amostra: corta no limite de tamanho');
+  ok(/Olá, \[removido\]/.test(R.limparAmostra('Olá Fulano', [])) && R.limparAmostra('Kit 2 Mamadeiras Pétala 260ml', []) === 'Kit 2 Mamadeiras Pétala 260ml', 'amostra: "Olá Fulano" sai; título de produto fica igual');
+  const mont = R.montarAmostra({ t: 'Enviar para Maria "Casa"', u: 'linha\nOlá, Ana Lima', l: ['a@b.com', { nickname: 'Z', p: 'CEP 13053-244' }] }, 'u', ['13053244']);
+  let montOk = false;
+  try { JSON.parse(mont); montOk = true; } catch (er) { /* nada */ }
+  ok(montOk && !/Maria|Ana|a@b|"Z"|13053/.test(mont), 'amostra: montarAmostra limpa cada texto (inclusive depois de quebra de linha) e o JSON continua válido → ' + mont);
+  const enc = R.encurtarJSON({ a: Array.from({ length: 20 }, (_, i) => i), nickname: 'X', s: 'y'.repeat(300), fundo: { b: { c: { d: 1 } } } }, 2, 5, 50);
+  ok(enc.a.length === 6 && enc.nickname === '[removido]' && enc.s.length <= 51 && typeof enc.fundo.b === 'string', 'amostra: encurtarJSON limita lista, texto e profundidade e tira chave pessoal → ' + JSON.stringify(enc));
+
+  // busca do ML: filtros, campos de catálogo, polycards e link /p/ (três produtos diferentes)
+  const pc = (id, t, cat) => ({ polycard: { metadata: { id, url: cat ? `www.mercadolivre.com.br/x/p/${cat}` : `produto.mercadolivre.com.br/${id}-x`, catalog_product_id: cat || null }, components: [{ type: 'title', title: { text: t } }] } });
+  const estML = { user: { nickname: 'COMPRADOR9', email: 'c@x.com' }, available_filters: [{ id: 'VOLTAGE', name: 'Voltagem', values: [{ id: '127', name: '127V', results: 40 }, { id: 'biv', name: 'Bivolt', results: 12 }] }, { id: 'BRAND', name: 'Marca', values: [{ id: 'philips', name: 'Philips Avent', results: 30 }] }],
+    results: [pc('MLB1', 'Bateria Dewalt 20v 5ah DCB205', 'MLB777'), pc('MLB2', 'Kit 2 Mamadeiras Pétala Avent 260ml'), pc('MLB3', 'Purificador de Água Consul CPB33AF', 'MLB888')] };
+  const htmlML = `<html><body><header>Olá, Comprador</header><script>window.__PRELOADED_STATE__=${JSON.stringify(estML)}</script>
+    <a href="https:\\u002F\\u002Fwww.mercadolivre.com.br\\u002Fpurificador\\u002Fp\\u002FMLB888">x</a></body></html>`;
+  const aML = R.amostraBuscaML(htmlML);
+  ok(aML.filtros.available_filters && aML.filtros.available_filters[0].name === 'Voltagem' && aML.n_polycards === 3 && aML.polycards.length === 2, 'amostra ML: filtros e 2 polycards → ' + JSON.stringify(aML.filtros).slice(0, 120));
+  ok(aML.campos_catalogo.includes('catalog_product_id="MLB777"') && aML.links_catalogo.some((u) => /\/p\/MLB777$/.test(u)) && aML.links_catalogo.some((u) => /\/p\/MLB888$/.test(u)), 'amostra ML: campos de catálogo e links /p/MLB → ' + JSON.stringify([aML.campos_catalogo, aML.links_catalogo]));
+  const txtML = R.montarAmostra(aML, 'https://lista.mercadolivre.com.br/x', ['13053244']);
+  ok(!/COMPRADOR9|c@x\.com/.test(txtML) && JSON.parse(txtML).url === 'https://lista.mercadolivre.com.br/x', 'amostra ML: sem apelido nem e-mail do usuário e JSON válido');
+
+  // página de catálogo do ML: trechos em volta de "Outras opções de compra" e "Melhor preço"; o cabeçalho (nome do usuário) fica fora
+  const htmlCat = `<html><head><title>Mamadeira</title><script type="application/ld+json">{"@type":"Product","name":"Kit 2 Mamadeiras Pétala 260ml","offers":{"@type":"AggregateOffer","lowPrice":148.9,"offerCount":7}}</script></head>
+    <body><header><span>Olá, Joana Souza</span></header><h1>Kit 2 Mamadeiras Pétala 260ml</h1>${'<p>texto</p>'.repeat(300)}<div>Melhor preço R$ 148,90 malvinaonline</div>${'<p>x</p>'.repeat(400)}<a>Ver outras opções de compra</a><div>R$ 157 R$ 161</div></body></html>`;
+  const aCat = R.amostraPagina(htmlCat, R.RE_CATALOGO_ML);
+  ok(aCat.titulo === 'Kit 2 Mamadeiras Pétala 260ml' && aCat.ld[0].offers.offerCount === 7 && aCat.trechos.length === 2 && aCat.trechos.some((t) => /Melhor preço R\$ 148,90/.test(t)) && aCat.trechos.some((t) => /outras opções de compra/i.test(t) && /R\$ 157/.test(t)), 'amostra catálogo ML: título, JSON-LD e 2 trechos → ' + aCat.trechos.map((t) => t.length).join(','));
+  ok(!/Joana/.test(JSON.stringify(aCat)), 'amostra catálogo ML: cabeçalho com o nome do usuário fica fora');
+
+  // filtros da Magalu (__NEXT_DATA__) e resposta da Shopee
+  const nextMz = { props: { pageProps: { data: { search: { products: [{ title: 'Purificador de Água IBBL E-Due' }], filters: [{ id: 'voltagem', label: 'Voltagem', values: [{ label: '110V' }, { label: '220V' }, { label: 'bivolt' }] }] } }, customer: { email: 'z@z.com' } } } };
+  const aMz = R.amostraFiltrosMagalu(`<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(nextMz)}</script></html>`);
+  ok(aMz.next_data && aMz.filtros.length === 1 && aMz.filtros[0].caminho === 'props.pageProps.data.search.filters' && aMz.filtros[0].valor[0].values[2].label === 'bivolt', 'amostra Magalu: filtros do __NEXT_DATA__ → ' + JSON.stringify(aMz).slice(0, 150));
+  ok(!R.amostraFiltrosMagalu('<html>sem dados</html>').next_data, 'amostra Magalu: sem __NEXT_DATA__ não quebra');
+  const shp = { error: 0, data: { total_count: 197, items: [{ item_basic: { itemid: 1, name: 'Kit 02 Mamadeiras Philips Avent Petala 260ml', price: 15777000, tier_variations: [{ name: 'Cor' }] }, adsid: null }, { item_data: { itemid: 2, name: 'Bateria 20v' }, adsid: 5 }], filters: { facets: [{ name: 'Marca' }] } } };
+  const aSh = R.amostraShopeeBusca(JSON.stringify(shp));
+  ok(aSh.n_itens === 2 && aSh.chaves_item_basic.includes('tier_variations') && aSh.chaves_item_data.includes('itemid') && aSh.itens.length === 1 && aSh.outros_campos.total_count === 197 && aSh.outros_campos.filters, 'amostra Shopee: campos de cada item, item sem propaganda e outros campos → ' + JSON.stringify(aSh).slice(0, 160));
+  ok(R.amostraShopeeBusca('<html>').erro, 'amostra Shopee: resposta que não é JSON não quebra');
+}
+
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTUDO OK');
 process.exit(falhas ? 1 : 0);

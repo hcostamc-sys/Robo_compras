@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Robô de Compras
 // @namespace    heric.robo.compras
-// @version      1.11.0
+// @version      1.12.0
 // @updateURL    https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js
 // @downloadURL  https://raw.githubusercontent.com/hcostamc-sys/Robo_compras/main/robo-compras.user.js
 // @description  Busca no Mercado Livre, na Magazine Luiza, na Amazon, no Google Shopping e, por último, na Shopee; abre os melhores anúncios, calcula o custo-benefício e baixa a planilha e o resumo.
@@ -39,7 +39,7 @@
 
   /* NÚCLEO-INÍCIO — funções puras (sem página), testáveis fora do navegador */
 
-  const VERSAO = '1.11.0';
+  const VERSAO = '1.12.0';
   const CEP_ALVO = '13053244';
   const BAYES_M = 20;            // "avaliações fictícias" na média da busca (nota ajustada)
   const PESO_PRECO = 0.60;       // peso do preço por unidade na pontuação
@@ -1964,6 +1964,196 @@
     const i = h.search(/<body/i);
     return h.slice(i > 0 ? i : 0, (i > 0 ? i : 0) + 3000);
   }
+  // ---------- 1.12.0 (parte 5.0): modo amostra — trechos reais das páginas para o diagnóstico, sem dados do usuário
+  const AMOSTRA_MAX = 12000;   // caracteres por amostra (uma por página)
+  const AMOSTRA_TOTAL = 60000; // caracteres de todas as amostras juntas
+  const CHAVES_PESSOAIS = /^(nick_?name|e_?mail|email_address|first_?name|last_?name|full_?name|user_?name|buyer_?name|receiver_?name|address(_?line\d?)?|street(_?name|_?number)?|zip_?code|postal_?code|cep|phone(_?number)?|telefone|celular|cpf|cnpj|document(_?number)?|doc_?number|(access_|refresh_|id_)?token|csrf(_?token)?|session(_?id)?|cookies?|user_?id|cust_?id|customer_?id|buyer_?id|logged_?user)$/i;
+  // encolhe um JSON: listas com poucos itens, textos curtos, profundidade limitada; chave pessoal vira [removido]
+  function encurtarJSON(v, prof, nArr, nStr) {
+    prof = prof == null ? 6 : prof; nArr = nArr || 6; nStr = nStr || 160;
+    if (typeof v === 'string') return v.length > nStr ? v.slice(0, nStr) + '…' : v;
+    if (!v || typeof v !== 'object') return v;
+    if (prof <= 0) return Array.isArray(v) ? `[lista com ${v.length} itens]` : `{chaves: ${Object.keys(v).slice(0, 15).join(', ')}}`;
+    if (Array.isArray(v)) {
+      const a = v.slice(0, nArr).map((x) => encurtarJSON(x, prof - 1, nArr, nStr));
+      if (v.length > nArr) a.push(`… mais ${v.length - nArr} itens`);
+      return a;
+    }
+    const o = {};
+    for (const [k, x] of Object.entries(v)) o[k] = CHAVES_PESSOAIS.test(k) ? '[removido]' : encurtarJSON(x, prof - 1, nArr, nStr);
+    return o;
+  }
+  // tira do texto o que pode ser do usuário: valor de chave pessoal (também em JSON escapado), e-mail, CEP, "Olá, Fulano", "Enviar para …"
+  function limparAmostra(texto, ceps, max) {
+    let t = String(texto == null ? '' : texto);
+    t = t.replace(/(\\*)"([A-Za-z_]{2,30})\1"(\s*:\s*)(?:\1"(?:(?!\1").){0,300}?\1"|-?\d[\d.]*)/g,
+      (m, b, k, sep) => (CHAVES_PESSOAIS.test(k) ? `${b}"${k}${b}"${sep}${b}"[removido]${b}"` : m));
+    t = t.replace(/[\w.+-]+(?:@|%40|\\u0040)[\w-]+(?:\.[\w-]+)+/g, '[e-mail]');
+    for (const c of ceps || []) {
+      const n = String(c || '').replace(/\D/g, '');
+      if (n.length === 8) t = t.replace(new RegExp(`(^|\\D)${n.slice(0, 5)}[\\s.-]?${n.slice(5)}(?!\\d)`, 'g'), '$1[CEP]');
+    }
+    t = t.replace(/\b(CEP)(\s*:?\s*)\d{5}-?\d{3}(?!\d)/gi, '$1$2[CEP]');
+    t = t.replace(/\b(Ol[áa]|Oi),?\s+[A-ZÀ-Ý][A-Za-zÀ-ÿ'-]*(?:\s+[A-ZÀ-Ý][A-Za-zÀ-ÿ'-]*)?/g, '$1, [removido]');
+    t = t.replace(/\b(Enviar para|Entregar para|Deliver to)\s+[^<>"\\\n]{1,60}/gi, '$1 [removido]');
+    const lim = max || AMOSTRA_MAX;
+    return t.length > lim ? t.slice(0, lim) + '… [cortado]' : t;
+  }
+  // o JSON de cada "chave": encontrado no texto (objeto ou lista), até max
+  function valoresJSON(texto, chave, max) {
+    const out = [];
+    let desde = 0;
+    for (let k = 0; k < 40 && out.length < (max || 3); k++) {
+      const i = texto.indexOf(chave, desde);
+      if (i < 0) break;
+      const r = extrairValorJSON(texto, chave, i);
+      desde = r ? r.fim : i + chave.length;
+      if (r) out.push(r.valor);
+    }
+    return out;
+  }
+  // percorre um JSON e devolve [{caminho, valor}] das chaves cujo nome casa com re (sem entrar nelas)
+  function acharChaves(raiz, re, max) {
+    const out = [], pilha = [[raiz, '']];
+    let passos = 0;
+    while (pilha.length && passos++ < 200000 && out.length < (max || 8)) {
+      const [x, cam] = pilha.shift();
+      if (!x || typeof x !== 'object') continue;
+      for (const [k, v] of Object.entries(x)) {
+        const c = cam ? `${cam}.${k}` : k;
+        if (re.test(k) && v != null && v !== '' && !(Array.isArray(v) && !v.length)) out.push({ caminho: c, valor: v });
+        else if (v && typeof v === 'object') pilha.push([v, c]);
+        if (out.length >= (max || 8)) break;
+      }
+    }
+    return out;
+  }
+  function limparHTMLAmostra(h) {
+    return String(h || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<svg[\s\S]*?<\/svg>/gi, '<svg/>')
+      .replace(/(src|srcset)\s*=\s*"data:[^"]*"/gi, '$1="data:…"').replace(/\s+/g, ' ');
+  }
+  // trechos do texto em volta de cada ocorrência de re (sem cabeçalho, menu e rodapé, onde ficam o nome e o endereço do usuário)
+  function trechosEmVolta(texto, re, n, antes, depois) {
+    const t = limparHTMLAmostra(String(texto || '').replace(/<(header|nav|footer)\b[\s\S]*?<\/\1>/gi, ''));
+    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    const out = [];
+    let fim = -1, m;
+    while ((m = g.exec(t)) && out.length <= (n || 5)) {
+      const a = Math.max(0, m.index - (antes || 300)), b = Math.min(t.length, m.index + (depois || 1200));
+      if (a <= fim && out.length) { if (b > fim) out[out.length - 1] += t.slice(fim, b); }
+      else { if (out.length >= (n || 5)) break; out.push(t.slice(a, b)); }
+      fim = Math.max(fim, b);
+      if (!m[0]) g.lastIndex++;
+    }
+    return out;
+  }
+  function tituloDaPagina(html) {
+    const h = String(html || '');
+    const m = h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || h.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    return m ? m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  }
+  // busca do ML: filtros do estado da página, campos com "catalog" e 2 polycards; links /p/MLB (página de catálogo)
+  function amostraBuscaML(html) {
+    const h = String(html || '');
+    const filtros = {};
+    for (const k of ['available_filters', 'applied_filters', 'filters']) {
+      const v = valoresJSON(h, `"${k}":`, 1)[0];
+      if (v) filtros[k] = encurtarJSON(v, 5, 12, 80);
+    }
+    const catalogo = [];
+    const re = /"([A-Za-z_]*catalog[A-Za-z_]*)"\s*:\s*("(?:[^"\\]|\\.)*"|[\w.-]+)/gi;
+    let m;
+    while ((m = re.exec(h)) && catalogo.length < 15) { const s = `${m[1]}=${m[2]}`; if (!catalogo.includes(s)) catalogo.push(s); }
+    const links = [];
+    const rl = /(?:https?:(?:\/|\\u002F|\\\/){2})?[\w.-]*mercadolivre\.com\.br[^"'\s<>]*?(?:\/|\\u002F|\\\/)p(?:\/|\\u002F|\\\/)MLB\d+/gi;
+    while ((m = rl.exec(h)) && links.length < 5) {
+      let s = m[0].replace(/\\u002F|\\\//gi, '/');
+      if (!/^https?:/i.test(s)) s = 'https://' + s;
+      if (!links.includes(s)) links.push(s);
+    }
+    return {
+      filtros, campos_catalogo: catalogo, links_catalogo: links,
+      n_polycards: (h.match(/"polycard":/g) || []).length,
+      polycards: valoresJSON(h, '"polycard":', 2).map((v) => encurtarJSON(v, 7, 6, 120))
+    };
+  }
+  // página de produto (catálogo do ML, produto do Google): título, JSON-LD e trechos em volta das palavras que interessam
+  function amostraPagina(html, re) {
+    return {
+      titulo: tituloDaPagina(html),
+      ld: blocosLD(html).filter((x) => /Product|Offer/i.test(String(x['@type']))).slice(0, 2).map((x) => encurtarJSON(x, 5, 6, 120)),
+      trechos: trechosEmVolta(html, re, 6, 300, 1200)
+    };
+  }
+  const RE_CATALOGO_ML = /outras op\S{0,14}es de compra|op\S{0,14}es de compra|melhor pre\S{0,6}o|outros vendedores|"(other_options|best_price|buy_box\w*|alternative_buying_options|winner|sellers)"/i;
+  const RE_PRODUTO_GOOGLE = /todas as lojas|lojas patrocinadas|menor para o maior|compar\S{0,4} pre\S{0,6}os|em estoque|esgotado/i;
+  // filtros da busca da Magalu: chaves de filtro do __NEXT_DATA__
+  function amostraFiltrosMagalu(html) {
+    const d = dadosNext(html);
+    if (!d) return { next_data: false, trechos: trechosEmVolta(html, /filtr/i, 4) };
+    return { next_data: true, filtros: acharChaves(d, /filter|facet|aggregation|refinement/i, 6).map((x) => ({ caminho: x.caminho, valor: encurtarJSON(x.valor, 5, 10, 80) })) };
+  }
+  // filtros da busca da Amazon: cada lista da lateral, com o nome e até 15 opções (texto e link)
+  function amostraFiltrosAmazon(doc, html) {
+    const raiz = doc && doc.querySelector('#s-refinements, [data-component-type="s-refinements"], #s-all-filters, #filters');
+    if (!raiz) return { refinamentos: false, trechos: trechosEmVolta(html, /filtr|refinements|rh=p_/i, 4) };
+    const grupos = [];
+    for (const ul of raiz.querySelectorAll('ul')) {
+      const opcoes = [...ul.querySelectorAll('a[href]')].slice(0, 15).map((a) => ({ texto: textoEl(a).slice(0, 80), link: String(a.getAttribute('href') || '').slice(0, 300) }));
+      if (!opcoes.length) continue;
+      let titulo = '';
+      for (let p = ul.previousElementSibling, k = 0; !titulo && p && k < 3; p = p.previousElementSibling, k++) titulo = textoEl(p).slice(0, 60);
+      if (!titulo && ul.parentElement && ul.parentElement.previousElementSibling) titulo = textoEl(ul.parentElement.previousElementSibling).slice(0, 60);
+      grupos.push({ id: ((ul.closest('[id]') || {}).id || ''), titulo, opcoes });
+      if (grupos.length >= 20) break;
+    }
+    return { refinamentos: true, grupos };
+  }
+  // resposta do search_items da Shopee: campos de cada item e 2 itens inteiros (encolhidos)
+  function amostraShopeeBusca(texto) {
+    let j;
+    try { j = JSON.parse(texto); } catch (er) { return { erro: 'a resposta não é JSON', inicio: String(texto || '').slice(0, 300) }; }
+    const l = j.items || (j.data && j.data.items) || [];
+    const chaves = (f) => [...new Set(l.slice(0, 10).flatMap((x) => Object.keys((x && f(x)) || {})))];
+    const resto = Object.assign({}, j.data && typeof j.data === 'object' ? j.data : j);
+    delete resto.items;
+    return {
+      chaves_resposta: Object.keys(j), n_itens: l.length, chaves_item: chaves((x) => x),
+      chaves_item_basic: chaves((x) => x.item_basic), chaves_item_data: chaves((x) => x.item_data),
+      itens: l.filter((x) => x && x.adsid == null).slice(0, 2).map((x) => encurtarJSON(x, 6, 4, 120)),
+      outros_campos: encurtarJSON(resto, 3, 6, 80)
+    };
+  }
+  // vitrine do Google Shopping: 3 cartões (HTML sem scripts), atributos e links que podem levar à página do produto
+  function amostraGoogleBusca(doc, base) {
+    let cards = [...doc.querySelectorAll('div[data-cid], div[data-docid], div[data-gid]')];
+    cards = cards.filter((c) => !cards.some((o) => o !== c && o.contains(c)));
+    const links = [];
+    for (const a of doc.querySelectorAll('a[href]')) {
+      let u;
+      try { u = new URL(a.getAttribute('href'), base).href; } catch (er) { continue; }
+      if (/shopping\/product|prds=|ibp=oshop|oshopproduct|\/aclk\?|productid|catalogid/i.test(u) && !links.includes(u)) links.push(u);
+      if (links.length >= 8) break;
+    }
+    const atributos = new Set(), ids = [];
+    for (const c of cards.slice(0, 3)) {
+      for (const el of [c, ...c.querySelectorAll('*')]) for (const at of el.attributes || []) if (/^(data-|js)/.test(at.name)) atributos.add(at.name);
+      for (const k of ['data-cid', 'data-docid', 'data-gid']) if (c.getAttribute(k)) ids.push(`${k}=${c.getAttribute(k)}`);
+    }
+    return {
+      n_cartoes: cards.length, ids, atributos: [...atributos].slice(0, 40), links_produto: links,
+      cartoes: cards.slice(0, 3).map((c) => limparHTMLAmostra(c.outerHTML.replace(/<script[\s\S]*?<\/script>/gi, '')).slice(0, 2500))
+    };
+  }
+  // a amostra pronta para o diagnóstico: texto JSON limpo e com limite de tamanho
+  // (cada texto é limpo antes de virar JSON, onde a quebra de linha vira "\n" e esconderia o "Olá, Fulano" da linha seguinte)
+  function montarAmostra(obj, url, ceps, max) {
+    const limpar = (v) => (typeof v === 'string' ? limparAmostra(v, ceps, Infinity)
+      : Array.isArray(v) ? v.map(limpar)
+        : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, limpar(x)])) : v);
+    return limparAmostra(JSON.stringify(limpar(Object.assign({ url: String(url || '').slice(0, 300) }, obj))), ceps, max);
+  }
+
   function urlBuscaMagalu(busca, p) {
     return `${BASE_MAGALU}/busca/${encodeURIComponent(String(busca).trim()).replace(/%20/g, '+')}/` + (p > 1 ? `?page=${p}` : '');
   }
@@ -1977,7 +2167,7 @@
   /* NÚCLEO-FIM */
 
   if (typeof window === 'undefined' || typeof document === 'undefined') {
-    if (typeof module !== 'undefined') module.exports = { montarAssunto, ehDoAssunto, filtrarAssunto, cabecaDoTitulo, gerarXLSX, lerCSVTexto, zipArmazenado, crc32, fichaML, fichaDeJSON, fichaDeChaves, fichaDeDoc, juntarFicha, linkCurto, celulaLink, csvCampo, variacaoSoAcessorio, filtrosDoCfg, textoFiltros, ehDesafioAkamai, joiasGoogleBaratas, lerBuscaAmazon, lerProdutoAmazon, lerCartoesGoogle, lerBuscaMagaluDOM, lerBuscaMagaluTudo, linhasDeTexto, textoEl, precoBR, notaDeTexto, limparHTML, blocosLD, produtoLD, dadosNext, acharObjetos, itemMagaluDeObjeto, lerBuscaMagalu, cartaoMagaluDeLinhas, juntarRS, lerProdutoMagalu, montarVisitaMagalu, ehCaptchaAmazon, nAvalDeTexto, comprasNoMes, freteAmazon, montarVisitaAmazon, cartaoGoogleDeLinhas, ofertasGoogle, bloqueioDaResposta, amostraHTML, urlBuscaMagalu, urlBuscaAmazon, urlBuscaGoogle, NOME_LOJA, refRobusta, cenarioFreteML, alertasDaOferta, fatorConfianca, percentil, referenciaDePreco, assinaturaProduto, mesmoProduto, contemTermo, variacoesDoAnuncio, descontoTxt, lojaDaTarefa, posicaoAntesDaShopee, quasePassaram, candidatosNaoAbertos, joiasPossiveis, precoUnico, naoAbertosShopee, ritmoNormalizar, ritmoSituacao, ritmoDepois, termosRelevantes, lerVendidos, medidasDoTexto, medidaDaOferta, lerBuscaShopee, lerProdutoShopee, extrairValorJSON, lerEstadoML, lerPolycard, calcularRanking, gerarCSV, gerarResumo, escolherParaAbrir, mediaDasNotas, linkShopee };
+    if (typeof module !== 'undefined') module.exports = { montarAssunto, ehDoAssunto, filtrarAssunto, cabecaDoTitulo, gerarXLSX, lerCSVTexto, zipArmazenado, crc32, fichaML, fichaDeJSON, fichaDeChaves, fichaDeDoc, juntarFicha, linkCurto, celulaLink, csvCampo, variacaoSoAcessorio, filtrosDoCfg, textoFiltros, ehDesafioAkamai, joiasGoogleBaratas, lerBuscaAmazon, lerProdutoAmazon, lerCartoesGoogle, lerBuscaMagaluDOM, lerBuscaMagaluTudo, linhasDeTexto, textoEl, precoBR, notaDeTexto, limparHTML, blocosLD, produtoLD, dadosNext, acharObjetos, itemMagaluDeObjeto, lerBuscaMagalu, cartaoMagaluDeLinhas, juntarRS, lerProdutoMagalu, montarVisitaMagalu, ehCaptchaAmazon, nAvalDeTexto, comprasNoMes, freteAmazon, montarVisitaAmazon, cartaoGoogleDeLinhas, ofertasGoogle, bloqueioDaResposta, amostraHTML, urlBuscaMagalu, urlBuscaAmazon, urlBuscaGoogle, NOME_LOJA, refRobusta, cenarioFreteML, alertasDaOferta, fatorConfianca, percentil, referenciaDePreco, assinaturaProduto, mesmoProduto, contemTermo, variacoesDoAnuncio, descontoTxt, lojaDaTarefa, posicaoAntesDaShopee, quasePassaram, candidatosNaoAbertos, joiasPossiveis, precoUnico, naoAbertosShopee, ritmoNormalizar, ritmoSituacao, ritmoDepois, termosRelevantes, lerVendidos, medidasDoTexto, medidaDaOferta, lerBuscaShopee, lerProdutoShopee, extrairValorJSON, lerEstadoML, lerPolycard, calcularRanking, gerarCSV, gerarResumo, escolherParaAbrir, mediaDasNotas, linkShopee, limparAmostra, encurtarJSON, valoresJSON, acharChaves, trechosEmVolta, tituloDaPagina, amostraBuscaML, amostraPagina, amostraFiltrosMagalu, amostraFiltrosAmazon, amostraShopeeBusca, amostraGoogleBusca, montarAmostra, RE_CATALOGO_ML, RE_PRODUTO_GOOGLE, AMOSTRA_MAX, AMOSTRA_TOTAL };
     return;
   }
 
@@ -2363,6 +2553,7 @@
     if (!r.itens.length) return { falha: `busca da Shopee (página ${t.p + 1}): 0 itens lidos`, diag: c.texto.slice(0, 3000) };
     t.feito = true;
     amostraFormato(e, c.texto, r);
+    if (e.cfg.amostra) { try { guardarAmostra(e, 'shopee_busca', c.url, amostraShopeeBusca(c.texto)); } catch (er) { /* nada */ } }
     const partes = [`pág. ${t.p + 1}: ${r.itens.length} itens, ${e.busca_shopee.length - antes} novos`];
     // as outras páginas (inclusive alguma que falhou antes) são pedidas daqui mesmo, uma por vez
     const pendentes = e.tarefas.filter((x) => x.t === 'shopee_busca' && !x.feito && x !== t).sort((a, b) => a.p - b.p);
@@ -2558,10 +2749,12 @@
       const doc = new DOMParser().parseFromString(html, 'text/html');
       const r = lerBuscaMLdaPagina(doc, url);
       if (!r.itens.length) break;
+      if (p === 1) amostrarBusca(e, 'ml', html, doc, url);
       adicionarSemRepetir(e.busca_ml, r.itens);
       url = proximaPaginaML(doc, url);
     }
     if (!e.busca_ml.length) return false;
+    await amostrarPaginaExtra(e, 'ml');
     if (e.cfg.visML > 0 && !e.parar) {
       const cands = escolherParaAbrir(e.busca_ml, e.cfg.visML, e.cfg.elim, mediaDasNotas(e.busca_ml), e.cfg.busca, null, e.cfg.obrigT);
       const lido = await lerMLemSegundoPlano(e, cands);
@@ -2582,7 +2775,9 @@
     const seguinte = e.tarefas.find((x) => x.t === 'ml_busca' && x.p === t.p + 1);
     if (seguinte) seguinte.u = prox;
     adicionarSemRepetir(e.busca_ml, r.itens);
+    if (r.itens.length) amostrarBusca(e, 'ml', document.documentElement.outerHTML, document, location.href);
     const ultimaPagina = !seguinte || !prox;
+    if (ultimaPagina && e.busca_ml.length) await amostrarPaginaExtra(e, 'ml');
     if (ultimaPagina && e.busca_ml.length && e.cfg.visML > 0) {
       const C = mediaDasNotas(e.busca_ml);
       const cands = escolherParaAbrir(e.busca_ml, e.cfg.visML, e.cfg.elim, C, e.cfg.busca, null, e.cfg.obrigT);
@@ -2679,6 +2874,54 @@
   }
   function baixarPagina(url) { return pedirGM(url).then((r) => (r.status === 200 ? r.texto : null)); }
 
+  // ---------- 1.12.0 (parte 5.0): modo amostra. Guarda no diagnóstico um trecho de cada página (a 1ª de cada tipo), limpo e com limite
+  function guardarAmostra(e, chave, url, obj) {
+    if (!e.cfg || !e.cfg.amostra) return;
+    e.amostras = e.amostras || {};
+    if (e.amostras[chave]) return;
+    const usado = Object.values(e.amostras).reduce((s, x) => s + String(x).length, 0);
+    if (usado >= AMOSTRA_TOTAL) return;
+    const ceps = [e.cfg.cep, CEP_ALVO].concat(Object.keys(e.ceps_vistos || {}), Object.keys(e.ceps_amazon || {}));
+    e.amostras[chave] = montarAmostra(obj, url, ceps, Math.min(AMOSTRA_MAX, AMOSTRA_TOTAL - usado));
+  }
+  function amostrarBusca(e, loja, html, doc, url) {
+    const chave = { ml: 'ml_busca', magalu: 'magalu_filtros', amazon: 'amazon_filtros', google: 'google_vitrine' }[loja];
+    if (!e.cfg || !e.cfg.amostra || !chave || (e.amostras && e.amostras[chave])) return;
+    try {
+      let o;
+      e.amostra_links = e.amostra_links || {};
+      if (loja === 'ml') { o = amostraBuscaML(html); e.amostra_links.ml = o.links_catalogo; }
+      else if (loja === 'magalu') o = amostraFiltrosMagalu(html);
+      else if (loja === 'amazon') o = amostraFiltrosAmazon(doc, html);
+      else { o = amostraGoogleBusca(doc, url); e.amostra_links.google = o.links_produto; e.amostra_links.google_ids = o.ids; }
+      guardarAmostra(e, chave, url, o);
+    } catch (er) { guardarAmostra(e, chave, url, { erro: String((er && er.message) || er) }); }
+  }
+  // páginas que o robô ainda não abre: 1 página de catálogo do ML (/p/MLB…) e 1 página de produto do Google Shopping, em segundo plano
+  async function amostrarPaginaExtra(e, loja) {
+    const chave = loja === 'ml' ? 'ml_catalogo' : 'google_produto';
+    if (!e.cfg || !e.cfg.amostra || e.parar || (e.amostras && e.amostras[chave])) return;
+    try {
+      const L = e.amostra_links || {};
+      let url = null;
+      if (loja === 'ml') url = (e.busca_ml || []).map((x) => x.link).find((u) => /\/p\/MLB\d+/.test(u || '')) || (L.ml || [])[0] || null;
+      else {
+        url = (L.google || []).find((u) => /shopping\/product|prds=|ibp=oshop/i.test(u)) || null;
+        const cid = (L.google_ids || []).map((s) => s.match(/^data-cid=(\d{6,})$/)).find(Boolean);
+        if (!url && cid) url = `https://www.google.com/shopping/product/${cid[1]}?hl=pt-BR&gl=br`;
+      }
+      if (!url) {
+        guardarAmostra(e, chave, '', { aviso: loja === 'ml' ? 'nenhum link /p/MLB (página de catálogo) na busca do ML' : 'nenhum link para a página do produto na vitrine do Google' });
+        return;
+      }
+      painel(`Modo amostra: lendo uma página ${loja === 'ml' ? 'de catálogo do Mercado Livre' : 'de produto do Google Shopping'}…`, [botaoParar()]);
+      const r = await pedirGM(url);
+      const o = { status: r.status, url_final: String(r.url || '').slice(0, 300), recusa: bloqueioDaResposta(loja === 'ml' ? 'ml' : 'google', r.status, r.texto, r.url) || r.erro || null };
+      if (r.texto) Object.assign(o, amostraPagina(r.texto, loja === 'ml' ? RE_CATALOGO_ML : RE_PRODUTO_GOOGLE));
+      guardarAmostra(e, chave, url, o);
+    } catch (er) { guardarAmostra(e, chave, '', { erro: String((er && er.message) || er) }); }
+  }
+
   async function lerMLemSegundoPlano(e, cands) {
     const planoB = [];
     let ok = 0, feitos = 0;
@@ -2755,13 +2998,15 @@
       const r = await baixarPaginaInfo(F.urlBusca(e.cfg.busca, p));
       const bl = bloqueioDaResposta(loja, r.status, r.texto, r.url) || r.erro || null;
       if (bl) { falhou = bl; break; }
-      const lr = F.lerBusca(r.texto, paraDoc(r.texto));
+      const doc = paraDoc(r.texto);
+      const lr = F.lerBusca(r.texto, doc);
       st.estrategia = lr.estrategia;
       if (!lr.itens.length) {
         falhou = '0 anúncios lidos na página';
         if (e.diag.length < 6) e.diag.push({ tarefa: loja + '_busca_segundo_plano', url: r.url, amostra: amostraHTML(r.texto) });
         break;
       }
+      if (p === 1) amostrarBusca(e, loja, r.texto, doc, r.url);
       const n0 = lista.length;
       adicionarSemRepetir(lista, lr.itens);
       st.paginas = p;
@@ -2837,8 +3082,11 @@
     const u = urlBuscaGoogle(e.cfg.busca);
     const r = await baixarPaginaInfo(u);
     const bl = bloqueioDaResposta('google', r.status, r.texto, r.url) || r.erro || null;
-    const lr = !bl && r.texto ? lerCartoesGoogle(paraDoc(r.texto)) : { itens: [] };
+    const doc = !bl && r.texto ? paraDoc(r.texto) : null;
+    const lr = doc ? lerCartoesGoogle(doc) : { itens: [] };
     if (lr.itens.length >= 3) {
+      amostrarBusca(e, 'google', r.texto, doc, u);
+      await amostrarPaginaExtra(e, 'google');
       adicionarSemRepetir(e.busca_google, lr.itens);
       st.busca = e.busca_google.length; st.estrategia = 'segundo plano, ' + lr.estrategia;
       e.log.push(`Google Shopping: ${st.busca} ofertas lidas em segundo plano (${lr.estrategia}).`);
@@ -2865,6 +3113,10 @@
       await dormir(2.5);
       const r2 = F.lerBusca('', document);
       if (r2.itens.length > r.itens.length) r = r2;
+    }
+    if (r.itens.length) {
+      amostrarBusca(e, loja, document.documentElement.outerHTML, document, location.href);
+      if (loja === 'google') await amostrarPaginaExtra(e, 'google');
     }
     adicionarSemRepetir(lista, r.itens);
     st.busca = lista.length;
@@ -3158,6 +3410,7 @@
         ${marca('rb_ug', 'Google Shopping', cfg.usaGoogle, 'Só a vitrine (1 página). Mostra ofertas de outras lojas como "possíveis joias", sem abrir as lojas; tira as das lojas que o robô já varre.')}
       </div>
       ${campo('rb_cep', 'CEP para o frete do ML', cfg.cep, 'Tem que ser o mesmo CEP que está no Mercado Livre do Firefox.')}
+      ${marca('rb_amostra', 'Modo amostra (para o Claude)', false, 'Guarda no diagnóstico (.json) trechos das páginas das lojas (filtros da busca, campos dos anúncios, uma página de catálogo do ML e uma de produto do Google), sem nome, e-mail nem CEP. Leva uns segundos a mais. Volta desligado na próxima busca.')}
       <label style="display:block;margin-top:12px;font-weight:bold">Links no arquivo .csv</label>
       <select id="rb_links" style="width:100%;box-sizing:border-box;font-size:16px;padding:9px;border:1px solid #888;border-radius:6px">
         <option value="pt"${cfg.links === 'pt' ? ' selected' : ''}>Clicáveis, programa em português (HIPERLINK)</option>
@@ -3227,7 +3480,7 @@
       tarefas.push({ t: 'selecionar' }, { t: 'fim' });
       const est = {
         versao: VERSAO, ativo: true, parar: false, i: -1, tarefas,
-        cfg: Object.assign({ busca: novo.busca, obrigT: lista(novo.obrigT), elimT: lista(novo.elimT), obrigD: lista(novo.obrigD), elimD: lista(novo.elimD), links: novo.links },
+        cfg: Object.assign({ busca: novo.busca, obrigT: lista(novo.obrigT), elimT: lista(novo.elimT), obrigD: lista(novo.obrigD), elimD: lista(novo.elimD), links: novo.links, amostra: !!($('rb_amostra') && $('rb_amostra').checked) },
           // obrig/elim = todos juntos (o "elim" filtra os títulos da busca antes de abrir; o "obrig" aparece nos avisos)
           { obrig: [...new Set(lista(novo.obrigT).concat(lista(novo.obrigD)))], elim: [...new Set(lista(novo.elimT).concat(lista(novo.elimD)))], visShopee: novo.visShopee, visML: novo.visML, cep: cepNum, fontes }),
         busca_shopee: [], busca_ml: [], busca_magalu: [], busca_amazon: [], busca_google: [], fontes: {}, visitados: [], falhas: [], log: [], diag: [], ceps_vistos: {},
@@ -3326,6 +3579,7 @@
       if (ceps.some((c) => c !== cepAlvo)) avisos.push(`Frete do ML calculado para o CEP ${ceps.map(fmtCep).join(', ')}, não para ${fmtCep(cepAlvo)}. Confira qual é o certo e deixe os dois iguais (Mercado Livre no Firefox e campo CEP do robô).`);
       if (e.visitados.some((v) => /1ª compra/.test(v.frete_info || ''))) avisos.push('O ML mostrou frete grátis de primeira compra em alguns anúncios: o frete real pode ser maior se você já comprou com essa conta.');
       if (!e.visitados.length) avisos.push('Nenhum anúncio foi lido por dentro (varredura interrompida ou bloqueada).');
+      if (e.cfg.amostra) { const ks = Object.keys(e.amostras || {}); avisos.push(`Modo amostra: o diagnóstico (.json) traz ${ks.length} amostra(s) de páginas (${ks.join(', ') || 'nenhuma'}). Mande esse arquivo ao Claude.`); }
       if (e.shopee_desligada) avisos.push('A Shopee não foi consultada nesta busca. ' + e.shopee_desligada);
       if (e.bloqueio_shopee) avisos.push(`A Shopee recusou pedidos (${e.bloqueio_shopee}) depois de ${e.shopee_usados || 0} pedidos. O robô parou de pedir, baixou a cota para ${ritmoNovo ? ritmoNovo.cota : '?'} pedidos por hora e só volta a usar a Shopee depois das ${horaMin(Date.now() + HORA)}.`);
       else if (e.cota_shopee_esgotada) avisos.push(`A cota da Shopee desta hora acabou durante a varredura (${e.shopee_usados || 0} pedidos): parte dos anúncios dela ficou sem abrir.`);
@@ -3469,9 +3723,10 @@
     try { baixar(`robo_planilha_${r.carimbo}.xlsx`, gerarXLSX(r.csv), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); } catch (er) { e.falhas.push('planilha .xlsx: ' + String((er && er.message) || er)); }
     setTimeout(() => baixar(`robo_planilha_${r.carimbo}.csv`, r.csv, 'text/csv;charset=utf-8'), 700);
     setTimeout(() => baixar(`robo_resumo_${r.carimbo}.txt`, r.resumo, 'text/plain;charset=utf-8'), 1500);
-    if (comDiagnostico && (e.diag.length || e.falhas.length || Object.values(e.fontes || {}).some((st) => st && st.bloqueio) || (e.rastro || []).some((x) => /^vigia|outro endereço|pulada/.test(x.ev)))) {
+    if (comDiagnostico && ((e.cfg && e.cfg.amostra) || e.diag.length || e.falhas.length || Object.values(e.fontes || {}).some((st) => st && st.bloqueio) || (e.rastro || []).some((x) => /^vigia|outro endereço|pulada/.test(x.ev)))) {
       const rt = lerRitmo();
       const d = { versao: VERSAO, modo: e.modo, navegador: navigator.userAgent, falhas: e.falhas, log: e.log, diag: e.diag, ceps: e.ceps_vistos,
+        amostras: e.cfg && e.cfg.amostra ? (e.amostras || {}) : undefined,
         fontes: e.fontes || {}, ceps_amazon: e.ceps_amazon || {}, rastro: e.rastro || [],
         shopee: { usados: e.shopee_usados || 0, lote: e.n_lote || 0, sinais: e.sinais_shopee || 0, bloqueio: e.bloqueio_shopee || null, cota_inicio: e.cota_inicio, cota_agora: rt.cota, pausa_agora: rt.pausa, forcada: !!e.forcar_shopee, desligada: e.shopee_desligada || null } };
       setTimeout(() => baixar(`robo_diagnostico_${r.carimbo}.json`, JSON.stringify(d, null, 1), 'application/json'), 3000);
