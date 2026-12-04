@@ -111,6 +111,28 @@ const googleTela = `<html><head><title>silicone spray - Pesquisa Google</title><
   await page.fill('#rb_ps', '2'); await page.fill('#rb_pm', '1'); await page.fill('#rb_vs', '4'); await page.fill('#rb_vm', '4');
   await page.fill('#rb_pz', '2'); await page.fill('#rb_vz', '4'); await page.fill('#rb_pa', '1'); await page.fill('#rb_va', '2');
   if (MODO_AMOSTRA) await page.check('#rb_amostra');
+  // 1.13.0 (parte F1.1): ficha do pedido pela ponte manual: gerar o pedido, colar a resposta, conferir, corrigir e guardar
+  const F = {};
+  await page.click('#rb_fbox summary');
+  await page.click('#rb_f_gerar');
+  const pedido = await page.inputValue('#rb_f_texto');
+  F.pedido_com_busca_e_termos = /Busca: "silicone spray"/.test(pedido) && /Obrigatórios na descrição ou ficha técnica: "lubrificante"/.test(pedido) && !/13053/.test(pedido);
+  F.pedido_guardado = !!(store.robo_compras_ficha && store.robo_compras_ficha.pedido && store.robo_compras_ficha.pedido.busca === 'silicone spray') && store.robo_compras_cfg && store.robo_compras_cfg.busca === 'silicone spray';
+  await page.click('#rb_f_copiar');
+  await page.waitForTimeout(300);
+  F.copiar_responde = /Copiado|copiar sozinho/.test(await page.textContent('#rb_f_copiado'));
+  await page.fill('#rb_f_resp', '```json\n{"busca": "fita led 5m", "unidade_natural": "comprimento"}\n```');
+  await page.click('#rb_f_conferir');
+  F.outra_busca_recusada = /não foi aceita[\s\S]*outra busca/.test(await page.textContent('#rb_f_msg')) && !(await page.isVisible('#rb_f_campos'));
+  await page.fill('#rb_f_resp', 'Aqui está a ficha:\n```json\n{"busca": "silicone spray", "produto": "silicone em spray", "unidade_natural": "volume", "outros_nomes": ["lubrificante de silicone"], "equivalencias": [["300ml", "300 mililitros"]], "acessorios": ["válvula", "bico"], "linha_modelo": [], "preco_min": 10, "preco_max": "80,00", "busca_por_loja": {"Mercado Livre": "silicone spray 300ml"}}\n```\nQualquer dúvida, pergunte.');
+  await page.click('#rb_f_conferir');
+  F.resposta_conferida = /Resposta conferida/.test(await page.textContent('#rb_f_msg')) && (await page.inputValue('#rb_fc_unidade')) === 'volume' && (await page.inputValue('#rb_fc_ml')) === 'silicone spray 300ml' && (await page.inputValue('#rb_fc_pmax')) === '80';
+  await page.fill('#rb_fc_linha', 'Mp10');
+  await page.click('#rb_f_guardar');
+  F.ficha_guardada = /Ficha guardada para esta busca/.test(await page.textContent('#rb_f_estado')) && !!(store.robo_compras_ficha && store.robo_compras_ficha.ficha && store.robo_compras_ficha.ficha.linha_modelo[0] === 'Mp10');
+  await page.fill('#rb_busca', 'silicone spray 500ml');
+  F.aviso_outra_busca_no_formulario = /não vale para esta/.test(await page.textContent('#rb_f_estado'));
+  await page.fill('#rb_busca', 'silicone spray');
   await page.screenshot({ path: 'shot_form.png', fullPage: true });
   await page.click('#rb_ir');
   if (MODO_PARAR) {
@@ -166,6 +188,10 @@ const googleTela = `<html><head><title>silicone spray - Pesquisa Google</title><
       todas_validas: Object.values(am).every((x) => { try { JSON.parse(x); return true; } catch (er) { return /\[cortado\]$/.test(x); } }),
       aviso_na_tela: /Modo amostra: o diagnóstico/.test(txtFinal) }));
   } else console.log('CONFERE 1.12.0 (modo amostra desligado):', JSON.stringify({ sem_amostras: !store.robo_compras_v1.amostras }));
+  F.ficha_na_varredura = !!(est.cfg.ficha && est.cfg.ficha.linha_modelo[0] === 'Mp10' && est.cfg.ficha.unidade_natural === 'volume') && !est.ficha_outra;
+  F.aviso_na_tela = /Ficha do pedido \(Gemini\) usada nesta busca: silicone em spray · preço por volume \(ml\)/.test(txtFinal);
+  F.aviso_no_resumo = /Ficha do pedido \(Gemini\) usada nesta busca/.test(txtResumo);
+  console.log('CONFERE 1.13.0:', JSON.stringify(F));
   console.log('ERROS:', erros.length ? erros : 'nenhum');
   console.log('DOWNLOADS:', downloads);
   console.log('VISITADOS:', store.robo_compras_v1.visitados.map((v) => v.loja + ' ' + v.chave).join(', '));

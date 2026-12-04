@@ -10,7 +10,7 @@ Consolidado dos handoffs 1.5.1 a 1.9.1 (28 a 30/11/2026). Histórico de versões
 
 ## 2. Estrutura do script
 - Duas partes: NÚCLEO (funções puras, entre os comentários `NÚCLEO-INÍCIO` e `NÚCLEO-FIM`, testáveis em Node) e a parte do navegador. Rodando sem `window`, o script exporta as funções do NÚCLEO com `module.exports` (a lista completa está no fim do arquivo).
-- Estado salvo com `GM_setValue`: `robo_compras_v1` (varredura em andamento), `robo_compras_cfg` (configuração do formulário), `robo_compras_ritmo_shopee` (cota da Shopee).
+- Estado salvo com `GM_setValue`: `robo_compras_v1` (varredura em andamento), `robo_compras_cfg` (configuração do formulário), `robo_compras_ficha` (ficha do pedido e último pedido gerado, 1.13.0), `robo_compras_ritmo_shopee` (cota da Shopee).
 - Constantes de ajuste no topo: `CONF_K = 10`, `CONF_PENAL_MAX = 0.15`, `VENDAS_POR_AVAL = 10`, `LIMITE_DESAFIO`, `ESPERA_CARREGAR` (20 s), `VIGIA_INATIVO` (90 s), `VIGIA_TOTAL` (15 min), `LIMITE_PEDIDO` (30 s).
 
 ## 3. Fluxo de uma varredura
@@ -101,6 +101,12 @@ Consolidado dos handoffs 1.5.1 a 1.9.1 (28 a 30/11/2026). Histórico de versões
 - Com código de modelo na busca (letra + número, 4+ caracteres, aceita "DCB 205"/"DCB-205"): entra quem tem o código na cabeça ou todas as palavras e medidas da busca. Sem código: nome na cabeça e as outras palavras, faltando no máximo 1 quando são 3 ou mais; título que abre com o nome ganha +1 de folga, a não ser que a palavra que falta esteja depois do "para".
 - Quem sai não vai para "Eliminados" (`res.foraAssunto` por loja; Google em `descartes.assunto`). Loja em que todos sairiam fica sem a regra (`res.assuntoIgnorado`, aviso no topo).
 - Limitação: refil ou peça que repete as palavras da busca sem "para" ("Refil Filtro Purificador Água…") ainda passa; use "Eliminam no título" ou a parte 4.1.
+
+## 7b. Ficha do pedido (1.13.0, parte F1.1; ponte manual com o app do Gemini)
+- **Formulário:** quadro "Ficha do pedido (Gemini, opcional)", fechado por padrão (abre sozinho se já houver pedido ou ficha guardados). 1) "Gerar o pedido" (`textoPedidoFicha`): só a busca e os quatro campos de termos, sem CEP nem dado do usuário; botões "Copiar" (área de transferência, com recurso antigo `execCommand`) e "Enviar ao app" (`navigator.share`, só aparece se o navegador tiver). Ao gerar, a busca e os termos também vão para `robo_compras_cfg`, para voltarem se o Firefox recarregar a página. 2) Campo para colar a resposta e "Conferir" (`validarFicha`). 3) Ficha em campos (`fichaParaCampos`), corrigível, e "Guardar a ficha" (`fichaDeCampos`, que confere de novo). "Apagar a ficha guardada".
+- **Formato** (`validarFicha` devolve `{ ok, ficha, erros, avisos }`): `busca` (a do formulário), `produto`, `unidade_natural` (`unidade`, `volume`, `massa` ou `comprimento`, os grupos de `DIM_INFO`; aceita sinônimos como "peso", "metros", "ml"), `outros_nomes`, `acessorios`, `linha_modelo` (listas), `equivalencias` (lista de grupos com 2 ou mais termos), `preco_min`/`preco_max` (R$ de 1 unidade; aceita "R$ 1.200,00"; trocados se vierem invertidos), `busca_por_loja` (`ml`, `shopee`, `magalu`, `amazon`, `google`; aceita nomes por extenso), `observacoes`.
+- **Conferência:** `extrairJSON` acha o JSON com cercas de código, texto em volta, vírgula sobrando e aspas curvas (serve também para a F2.1). Recusa: resposta de outra busca (`chaveBusca`: sem acento, maiúscula e pontuação), unidade fora das 4, preço que não é número, lista que veio como objeto. Avisa e segue: busca não repetida, produto ou faixa de preço faltando, campo ou loja desconhecidos, grupo de equivalência de 1 termo. Limites: 20 itens por lista, 10 grupos, 80 caracteres por item, 300 nas observações; caracteres de controle saem.
+- **Uso:** ao tocar em "Começar", a ficha só vai para `est.cfg.ficha` se `fichaVale` (mesma busca); senão `est.ficha_outra` guarda a busca dela e a tela final avisa. Nesta versão a ficha não muda o ranking nem os filtros (isso é a F1.2); a tela final e o resumo mostram `resumoFicha`.
 
 ## 8. Medida e quantidade (`medidaDaOferta`, `medidasDoTexto`)
 - A **variação manda**, o título completa, a descrição só entra para volume ou peso com valor único. Se o texto traz ml e g que não batem (lata de spray), usa o menor e marca "[pelo peso]".
